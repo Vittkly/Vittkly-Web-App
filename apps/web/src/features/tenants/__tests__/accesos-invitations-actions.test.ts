@@ -49,6 +49,12 @@ vi.mock("@/features/tenants/services/org-session", () => ({
     mockSetActiveOrganizationCookies(...args),
 }));
 
+vi.mock("@/lib/supabase/admin", () => ({
+  createAdminClient: () => {
+    throw new Error("Admin client not used in accesos-invitations unit test");
+  },
+}));
+
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     auth: {
@@ -72,6 +78,17 @@ vi.mock("@/lib/supabase/server", () => ({
           select: () => ({
             eq: () => ({
               maybeSingle: () => mockUsuarioMaybeSingle(),
+            }),
+          }),
+        };
+      }
+      if (table === "staff_plataforma") {
+        return {
+          select: () => ({
+            eq: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({ data: null }),
+              }),
             }),
           }),
         };
@@ -107,7 +124,12 @@ describe("respondInvitationAction, tenants.service y AccesosPage (?stay=1)", () 
     mockGetUser.mockResolvedValue({ data: { user: { id: "user-1" } } });
     mockMembresiasSelect.mockResolvedValue({ data: [], error: null });
     mockUsuarioMaybeSingle.mockResolvedValue({
-      data: { ultima_empresa_id: null },
+      data: {
+        id: "user-1",
+        ultima_empresa_id: null,
+        tipo_documento: "DNI",
+        numero_documento: "71234567",
+      },
     });
     mockEmpresaMaybeSingle.mockResolvedValue({
       data: {
@@ -295,5 +317,19 @@ describe("respondInvitationAction, tenants.service y AccesosPage (?stay=1)", () 
 
     await expect(AccesosPage({})).rejects.toThrow("NEXT_REDIRECT");
     expect(mockRedirect).toHaveBeenCalledWith("/accesos/auto");
+  });
+
+  it("AccesosPage redirige a /completar-datos cuando el usuario autenticado no tiene tipo ni número de documento", async () => {
+    mockUsuarioMaybeSingle.mockResolvedValue({
+      data: {
+        id: "user-1",
+        ultima_empresa_id: null,
+        tipo_documento: null,
+        numero_documento: null,
+      },
+    });
+
+    await expect(AccesosPage({})).rejects.toThrow("NEXT_REDIRECT");
+    expect(mockRedirect).toHaveBeenCalledWith("/completar-datos");
   });
 });

@@ -157,4 +157,81 @@ describe("AccesosEmpresaView — flujo de invitaciones y banner tipado sin NEXT_
     expect(banner).toHaveTextContent("No se pudo aceptar la invitación.");
     expect(banner.textContent).not.toContain("NEXT_REDIRECT");
   });
+
+  it("muestra correo_corporativo en empresas_miembro solo cuando difiere del correo principal del usuario", () => {
+    const baseData = buildMockData(true);
+    baseData.empresas_miembro = [
+      {
+        membresia_id: "mem-corp",
+        empresa_id: "emp-corp",
+        nombre: "Kleanly Corporativo",
+        rubro: "Saneamiento",
+        ciudad: "Lima",
+        perfil_id: "perf-1",
+        perfil_nombre: "Supervisor",
+        perfil_codigo: "supervisor",
+        es_propietario: false,
+        acceso_web: true,
+        acceso_app: true,
+        correo_corporativo: "andrea@kleanly.pe",
+      },
+      {
+        membresia_id: "mem-same",
+        empresa_id: "emp-same",
+        nombre: "Mismo Correo SAC",
+        rubro: "Limpieza",
+        ciudad: "Arequipa",
+        perfil_id: "perf-2",
+        perfil_nombre: "Operario",
+        perfil_codigo: "operario",
+        es_propietario: false,
+        acceso_web: true,
+        acceso_app: true,
+        correo_corporativo: "ANDREA@vittkly.com",
+      },
+      {
+        membresia_id: "mem-null",
+        empresa_id: "emp-null",
+        nombre: "Sin Correo Corp SAC",
+        rubro: "Mantenimiento",
+        ciudad: "Trujillo",
+        perfil_id: "perf-3",
+        perfil_nombre: "Técnico",
+        perfil_codigo: "tecnico",
+        es_propietario: false,
+        acceso_web: false,
+        acceso_app: true,
+        correo_corporativo: null,
+      },
+    ];
+
+    render(<AccesosEmpresaView data={baseData} />);
+
+    const corpLabels = screen.getAllByText(/Correo en esta empresa:/i);
+    expect(corpLabels).toHaveLength(1);
+    expect(screen.getByText("andrea@kleanly.pe")).toBeInTheDocument();
+  });
+
+  it("muestra correo corporativo asignado en invitaciones pendientes cuando correo_invitacion difiere del correo principal", () => {
+    const dataConCorreoInv = buildMockData(true);
+    dataConCorreoInv.invitaciones = [
+      {
+        ...dataConCorreoInv.invitaciones[0]!,
+        id: "inv-corp-diff",
+        correo_invitacion: "operaciones@vittanorte.pe",
+      },
+      {
+        ...dataConCorreoInv.invitaciones[0]!,
+        id: "inv-corp-same",
+        empresa_nombre: "Empresa Igual",
+        correo_invitacion: "andrea@vittkly.com",
+      },
+    ];
+
+    render(<AccesosEmpresaView data={dataConCorreoInv} />);
+
+    const assignedLabels = screen.getAllByText(/Correo corporativo asignado:/i);
+    expect(assignedLabels).toHaveLength(1);
+    expect(screen.getByText("operaciones@vittanorte.pe")).toBeInTheDocument();
+  });
 });

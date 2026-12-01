@@ -28,6 +28,7 @@ export interface TeamMember {
   firstName: string;
   lastName: string;
   email: string;
+  corporateEmail?: string | null;
   phone: string | null;
   avatarUrl: string | null;
   docType?: DocumentType | null;

@@ -1,4 +1,11 @@
 import { z } from 'zod';
+import {
+  canonicalDocumentTypeSchema,
+  DOCUMENT_RULES,
+  isValidE164Phone,
+  normalizeDocumentNumber,
+  normalizePhoneToE164,
+} from '../settings/member-identity.schema';
 
 /**
  * Expresión regular oficial para validación de contraseña fuerte en Vittkly:
@@ -158,3 +165,119 @@ export const guestAccessSchema = z.object({
 });
 
 export type GuestAccessInput = z.infer<typeof guestAccessSchema>;
+
+function validateNormalizedPhone(
+  countryPrefix: string,
+  phone: string,
+  ctx: z.RefinementCtx,
+): string {
+  const phoneE164 = normalizePhoneToE164(countryPrefix, phone);
+  if (!isValidE164Phone(phoneE164)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message:
+        countryPrefix.trim() === '+51' || phoneE164.startsWith('+51')
+          ? 'Ingresa un celular válido de Perú (9 dígitos iniciando en 9).'
+          : 'Ingresa un número de celular válido en formato internacional.',
+      path: ['phone'],
+    });
+  }
+  return phoneE164;
+}
+
+/**
+ * Esquema de validación para completar datos personales de cuentas OAuth (Google/Microsoft)
+ * que aún no tienen documento de identidad ni celular registrados.
+ */
+export const completeOAuthProfileSchema = z
+  .object({
+    firstName: z
+      .string()
+      .trim()
+      .min(2, 'Ingresa tus nombres (mínimo 2 caracteres)')
+      .max(80, 'Máximo 80 caracteres'),
+    lastName: z
+      .string()
+      .trim()
+      .min(2, 'Ingresa tus apellidos (mínimo 2 caracteres)')
+      .max(80, 'Máximo 80 caracteres'),
+    tipoDocumento: canonicalDocumentTypeSchema,
+    numeroDocumento: z.string().trim().min(1, 'Ingresa tu número de documento'),
+    countryPrefix: z.string().trim().default('+51'),
+    phone: z
+      .string()
+      .trim()
+      .min(6, 'Ingresa un número de celular válido')
+      .max(20, 'Número de celular inválido'),
+    acceptTerms: z.literal(true, {
+      message: 'Debes aceptar los Términos y condiciones y la Política de privacidad',
+    }),
+  })
+  .superRefine((data, ctx) => {
+    const normalizedDoc = normalizeDocumentNumber(data.tipoDocumento, data.numeroDocumento);
+    const rules = DOCUMENT_RULES[data.tipoDocumento];
+    if (!rules.pattern.test(normalizedDoc)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: rules.invalidMessage,
+        path: ['numeroDocumento'],
+      });
+    }
+    validateNormalizedPhone(data.countryPrefix, data.phone, ctx);
+  })
+  .transform((data) => ({
+    ...data,
+    numeroDocumento: normalizeDocumentNumber(data.tipoDocumento, data.numeroDocumento),
+    phoneE164: normalizePhoneToE164(data.countryPrefix, data.phone),
+  }));
+
+export type CompleteOAuthProfileInput = z.input<typeof completeOAuthProfileSchema>;
+export type CompleteOAuthProfileOutput = z.infer<typeof completeOAuthProfileSchema>;
+
+/**
+ * Esquema de validación para activar una invitación `nueva_cuenta` desde sesión OAuth
+ * (permite corregir nombres/apellidos/celular y define contraseña oficial con símbolo).
+ */
+export const oauthInvitationActivationSchema = z
+  .object({
+    firstName: z
+      .string()
+      .trim()
+      .min(2, 'Ingresa tus nombres (mínimo 2 caracteres)')
+      .max(80, 'Máximo 80 caracteres'),
+    lastName: z
+      .string()
+      .trim()
+      .min(2, 'Ingresa tus apellidos (mínimo 2 caracteres)')
+      .max(80, 'Máximo 80 caracteres'),
+    countryPrefix: z.string().trim().default('+51'),
+    phone: z
+      .string()
+      .trim()
+      .min(6, 'Ingresa un número de celular válido')
+      .max(20, 'Número de celular inválido'),
+    password: z
+      .string()
+      .min(8, 'La contraseña debe tener al menos 8 caracteres')
+      .regex(/[A-Z]/, 'Debe incluir al menos una letra mayúscula')
+      .regex(/[0-9]/, 'Debe incluir al menos un número')
+      .regex(/[^A-Za-z0-9]/, 'Debe incluir al menos un carácter especial o símbolo'),
+    confirmPassword: z.string().min(1, 'Confirma tu nueva contraseña'),
+  })
+  .superRefine((data, ctx) => {
+    validateNormalizedPhone(data.countryPrefix, data.phone, ctx);
+    if (data.password !== data.confirmPassword) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Las contraseñas no coinciden',
+        path: ['confirmPassword'],
+      });
+    }
+  })
+  .transform((data) => ({
+    ...data,
+    phoneE164: normalizePhoneToE164(data.countryPrefix, data.phone),
+  }));
+
+export type OAuthInvitationActivationInput = z.input<typeof oauthInvitationActivationSchema>;
+export type OAuthInvitationActivationOutput = z.infer<typeof oauthInvitationActivationSchema>;

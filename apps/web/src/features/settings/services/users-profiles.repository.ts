@@ -1039,7 +1039,7 @@ export const getUsersProfilesBundle = cache(
           };
 
     // 2. Consultar membresías de la empresa activa (JOIN con usuarios y perfiles)
-    const { data: rawMembresias } = await supabase
+    const { data: primaryMembresias, error: memError } = await supabase
       .from("membresias")
       .select(
         `
@@ -1051,6 +1051,7 @@ export const getUsersProfilesBundle = cache(
         acceso_web,
         acceso_app,
         cargo,
+        correo_corporativo,
         estado,
         activo,
         invitacion_id,
@@ -1077,6 +1078,50 @@ export const getUsersProfilesBundle = cache(
       .eq("empresa_id", empresaId)
       .order("es_propietario", { ascending: false })
       .order("creado_en", { ascending: true });
+
+    let rawMembresias = primaryMembresias;
+    if (memError?.message?.includes("correo_corporativo")) {
+      const fallbackMembresias = await supabase
+        .from("membresias")
+        .select(
+          `
+          id,
+          empresa_id,
+          usuario_id,
+          perfil_id,
+          es_propietario,
+          acceso_web,
+          acceso_app,
+          cargo,
+          estado,
+          activo,
+          invitacion_id,
+          creado_en,
+          usuarios:usuario_id (
+            id,
+            nombre,
+            nombres,
+            apellidos,
+            correo,
+            celular,
+            avatar_ruta,
+            tipo_documento,
+            numero_documento
+          ),
+          perfiles:perfil_id (
+            id,
+            nombre,
+            codigo,
+            es_base
+          )
+        `,
+        )
+        .eq("empresa_id", empresaId)
+        .order("es_propietario", { ascending: false })
+        .order("creado_en", { ascending: true });
+      rawMembresias =
+        fallbackMembresias.data as unknown as typeof primaryMembresias;
+    }
 
     // 3. Consultar invitaciones de la empresa activa
     const { data: rawInvitaciones } = await supabase
@@ -1173,6 +1218,14 @@ export const getUsersProfilesBundle = cache(
 
       const email =
         u?.correo || (isCurrent ? (currentUser?.email ?? "") : "") || "";
+      const corporateEmailRaw =
+        (row as { correo_corporativo?: string | null }).correo_corporativo ??
+        null;
+      const corporateEmail =
+        corporateEmailRaw &&
+        corporateEmailRaw.trim().toLowerCase() !== email.trim().toLowerCase()
+          ? corporateEmailRaw.trim().toLowerCase()
+          : null;
       const phone = u?.celular ?? null;
 
       // Registrar en el directorio de actores ANTES de omitir desvinculados de la tabla activa
@@ -1218,6 +1271,7 @@ export const getUsersProfilesBundle = cache(
         firstName,
         lastName,
         email,
+        corporateEmail,
         phone,
         avatarUrl: u?.avatar_ruta ?? null,
         docType,
@@ -1495,10 +1549,10 @@ export async function saveCompanyProfileInDb(input: {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("guardar_perfil_empresa", {
     p_empresa_id: input.empresaId,
-    p_profile_id: input.profileId ?? null,
+    p_profile_id: input.profileId ?? undefined,
     p_nombre: input.nombre,
-    p_descripcion: input.descripcion || null,
-    p_recomendado_para: input.recomendadoPara || null,
+    p_descripcion: input.descripcion || undefined,
+    p_recomendado_para: input.recomendadoPara || undefined,
     p_configuracion:
       input.configuracion as unknown as import("@vittkly/db-types").Json,
   });
@@ -1703,11 +1757,11 @@ export async function createCompanyInvitationInDb(input: {
     p_perfil_id: input.perfilId,
     p_acceso_web: input.accesoWeb,
     p_acceso_app: input.accesoApp,
-    p_cargo: input.cargo,
-    p_nombres: input.firstName ?? null,
-    p_apellidos: input.lastName ?? null,
-    p_correo: input.email ?? null,
-    p_celular: input.phoneE164 ?? null,
+    p_cargo: input.cargo ?? undefined,
+    p_nombres: input.firstName ?? undefined,
+    p_apellidos: input.lastName ?? undefined,
+    p_correo: input.email ?? undefined,
+    p_celular: input.phoneE164 ?? undefined,
     p_token_hash: input.tokenHash,
   });
 

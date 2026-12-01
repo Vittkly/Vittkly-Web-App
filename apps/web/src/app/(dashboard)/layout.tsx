@@ -6,6 +6,7 @@ import { DashboardSidebar } from "@/features/dashboard/components/DashboardSideb
 import { NoModulesAssignedView } from "@/features/dashboard/components/NoModulesAssignedView";
 import { PendingInvitationsBanner } from "@/features/dashboard/components/PendingInvitationsBanner";
 import { WebMobileTabBar } from "@/features/dashboard/components/WebMobileTabBar";
+import { resolveUserOnboardingState } from "@/features/auth/services/oauth-onboarding.service";
 import {
   getPendingInvitationsCount,
   resolveActiveOrganization,
@@ -16,9 +17,20 @@ export default async function TenantDashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const { userId, organizations, active } = await resolveActiveOrganization();
+  const [{ userId, organizations, active }, onboarding] = await Promise.all([
+    resolveActiveOrganization(),
+    resolveUserOnboardingState({ markExpired: true }),
+  ]);
 
-  if (!userId) redirect("/login");
+  if (!userId || onboarding.kind === "unauthenticated") redirect("/login");
+  if (onboarding.kind === "pending_oauth_invitation") {
+    redirect(
+      `/activar-invitacion?invitacion=${encodeURIComponent(onboarding.primaryInvitationId)}`,
+    );
+  }
+  if (onboarding.kind === "incomplete_profile" || onboarding.kind === "staff") {
+    redirect("/completar-datos");
+  }
   if (!active) redirect("/accesos");
 
   const [context, pendingInvitationsCount, cookieStore] = await Promise.all([

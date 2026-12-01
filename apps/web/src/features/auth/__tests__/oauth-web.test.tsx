@@ -7,10 +7,17 @@ vi.mock("server-only", () => ({}));
 const mockBrowserSignInWithOAuth = vi.fn();
 const mockExchangeCodeForSession = vi.fn();
 const mockVerifyOtp = vi.fn();
+const mockServerGetUser = vi.fn();
 const mockUpdateEq = vi.fn();
 const mockSelectLimit = vi.fn();
 const mockRpc = vi.fn();
 const mockInitializeOrganizationContext = vi.fn();
+
+const mockAdminUsuarioMaybeSingle = vi.fn();
+const mockAdminStaffMaybeSingle = vi.fn();
+const mockAdminInvitacionesOrder = vi.fn();
+const mockAdminInvitacionesUpdateIn = vi.fn();
+
 let mockSearchParams = new URLSearchParams();
 
 vi.mock("next/navigation", () => ({
@@ -37,8 +44,9 @@ vi.mock("@/lib/supabase/server", () => ({
       exchangeCodeForSession: (...args: unknown[]) =>
         mockExchangeCodeForSession(...args),
       verifyOtp: (...args: unknown[]) => mockVerifyOtp(...args),
+      getUser: () => mockServerGetUser(),
     },
-    from: () => ({
+    from: (table: string) => ({
       update: () => ({
         eq: (...args: unknown[]) => mockUpdateEq(...args),
       }),
@@ -46,11 +54,65 @@ vi.mock("@/lib/supabase/server", () => ({
         eq: () => ({
           eq: () => ({
             limit: (...args: unknown[]) => mockSelectLimit(...args),
+            maybeSingle: async () => ({ data: null }),
           }),
+          maybeSingle: async () => {
+            if (table === "usuarios") {
+              return mockAdminUsuarioMaybeSingle();
+            }
+            return { data: null };
+          },
         }),
       }),
     }),
     rpc: (...args: unknown[]) => mockRpc(...args),
+  }),
+}));
+
+vi.mock("@/lib/supabase/admin", () => ({
+  createAdminClient: () => ({
+    from: (table: string) => {
+      if (table === "usuarios") {
+        return {
+          select: () => ({
+            eq: () => ({
+              maybeSingle: () => mockAdminUsuarioMaybeSingle(),
+            }),
+          }),
+        };
+      }
+      if (table === "staff_plataforma") {
+        return {
+          select: () => ({
+            eq: () => ({
+              eq: () => ({
+                maybeSingle: () => mockAdminStaffMaybeSingle(),
+              }),
+            }),
+          }),
+        };
+      }
+      if (table === "invitaciones") {
+        return {
+          select: () => ({
+            eq: () => ({
+              is: () => ({
+                in: () => ({
+                  ilike: () => ({
+                    order: () => mockAdminInvitacionesOrder(),
+                  }),
+                }),
+              }),
+            }),
+          }),
+          update: (payload: unknown) => ({
+            in: (col: string, ids: string[]) =>
+              mockAdminInvitacionesUpdateIn(payload, col, ids),
+          }),
+        };
+      }
+      throw new Error(`Unexpected admin table: ${table}`);
+    },
   }),
 }));
 
@@ -74,6 +136,9 @@ describe("OAuth Google y Microsoft en Vittkly Web", () => {
     mockSearchParams = new URLSearchParams();
     mockUpdateEq.mockResolvedValue({ error: null });
     mockSelectLimit.mockResolvedValue({ data: [] });
+    mockAdminStaffMaybeSingle.mockResolvedValue({ data: null });
+    mockAdminInvitacionesOrder.mockResolvedValue({ data: [] });
+    mockAdminInvitacionesUpdateIn.mockResolvedValue({ error: null });
   });
 
   it("signInWithOAuthProvider mapea Google y Microsoft (azure con scope email) y construye redirectTo seguro", async () => {
@@ -192,13 +257,34 @@ describe("OAuth Google y Microsoft en Vittkly Web", () => {
     });
   });
 
-  it("resolveAuthCallbackRedirect intercambia code PKCE y resuelve /dashboard o /accesos", async () => {
+  it("resolveAuthCallbackRedirect intercambia code PKCE y para usuario completo resuelve /dashboard (1 web) o /accesos (0/múltiples/solo app)", async () => {
+    const completeUser = {
+      id: "user-1",
+      email: "ana@vittkly.com",
+      email_confirmed_at: "2026-11-23T10:00:00Z",
+      user_metadata: { given_name: "Ana", family_name: "Torres" },
+      app_metadata: { provider: "google" },
+    };
+
     mockExchangeCodeForSession.mockResolvedValue({
-      data: { user: { id: "user-1", user_metadata: {} } },
+      data: { user: completeUser },
       error: null,
     });
-    mockInitializeOrganizationContext.mockResolvedValueOnce("ready");
+    mockServerGetUser.mockResolvedValue({ data: { user: completeUser } });
+    mockAdminUsuarioMaybeSingle.mockResolvedValue({
+      data: {
+        id: "user-1",
+        nombre: "Ana Torres",
+        nombres: "Ana",
+        apellidos: "Torres",
+        tipo_documento: "DNI",
+        numero_documento: "70112233",
+        correo: "ana@vittkly.com",
+        celular: "+51999111222",
+      },
+    });
 
+    mockInitializeOrganizationContext.mockResolvedValueOnce("ready");
     const readyTarget = await resolveAuthCallbackRedirect(
       new URL(
         "https://app.vittkly.com/auth/callback?code=pkce-123&next=/accesos/auto",
@@ -211,6 +297,139 @@ describe("OAuth Google y Microsoft en Vittkly Web", () => {
       new URL("https://app.vittkly.com/auth/callback?code=pkce-456"),
     );
     expect(selectTarget).toBe("/accesos");
+  });
+
+  it("resolveAuthCallbackRedirect envía a /completar-datos o /completar-datos?from=register a un usuario OAuth nuevo sin DNI ni invitaciones", async () => {
+    const newOAuthUser = {
+      id: "user-oauth-1",
+      email: "nuevo@gmail.com",
+      email_confirmed_at: "2026-11-23T10:00:00Z",
+      user_metadata: { given_name: "Luis", family_name: "Paz" },
+      app_metadata: { provider: "google", providers: ["google"] },
+    };
+
+    mockExchangeCodeForSession.mockResolvedValue({
+      data: { user: newOAuthUser },
+      error: null,
+    });
+    mockServerGetUser.mockResolvedValue({ data: { user: newOAuthUser } });
+    mockAdminUsuarioMaybeSingle.mockResolvedValue({ data: null });
+    mockAdminInvitacionesOrder.mockResolvedValue({ data: [] });
+
+    const fromLoginTarget = await resolveAuthCallbackRedirect(
+      new URL(
+        "https://app.vittkly.com/auth/callback?code=pkce-login&from=login&next=/accesos/auto",
+      ),
+    );
+    expect(fromLoginTarget).toBe("/completar-datos");
+
+    const fromRegisterTarget = await resolveAuthCallbackRedirect(
+      new URL(
+        "https://app.vittkly.com/auth/callback?code=pkce-reg&from=register&next=/accesos/auto",
+      ),
+    );
+    expect(fromRegisterTarget).toBe("/completar-datos?from=register");
+  });
+
+  it("resolveAuthCallbackRedirect redirige a /activar-invitacion?invitacion=<id> cuando existe invitación nueva_cuenta pendiente para el correo OAuth", async () => {
+    const oauthUser = {
+      id: "user-oauth-2",
+      email: "invitado@outlook.com",
+      email_confirmed_at: "2026-11-23T10:00:00Z",
+      user_metadata: { name: "Carlos Vega" },
+      app_metadata: { provider: "azure", providers: ["azure"] },
+    };
+
+    mockExchangeCodeForSession.mockResolvedValue({
+      data: { user: oauthUser },
+      error: null,
+    });
+    mockServerGetUser.mockResolvedValue({ data: { user: oauthUser } });
+    mockAdminUsuarioMaybeSingle.mockResolvedValue({
+      data: {
+        id: "user-oauth-2",
+        nombre: "Carlos Vega",
+        nombres: null,
+        apellidos: null,
+        tipo_documento: null,
+        numero_documento: null,
+        correo: "invitado@outlook.com",
+        celular: null,
+      },
+    });
+    mockAdminInvitacionesOrder.mockResolvedValue({
+      data: [
+        {
+          id: "inv-pending-123",
+          empresa_id: "emp-1",
+          correo: "invitado@outlook.com",
+          estado: "pendiente",
+          vence_en: new Date(Date.now() + 86_400_000).toISOString(),
+          creado_en: new Date().toISOString(),
+          empresas: {
+            id: "emp-1",
+            razon_social: "Vitta Kleanly SAC",
+            nombre_comercial: "Vitta Kleanly",
+            activa: true,
+            eliminado_en: null,
+          },
+          perfiles: { nombre: "Técnico" },
+        },
+      ],
+    });
+
+    const target = await resolveAuthCallbackRedirect(
+      new URL("https://app.vittkly.com/auth/callback?code=pkce-inv&from=login"),
+    );
+    expect(target).toBe("/activar-invitacion?invitacion=inv-pending-123");
+  });
+
+  it("resolveAuthCallbackRedirect marca como vencida la invitación nueva_cuenta expirada y envía a /completar-datos?inv_expired=1", async () => {
+    const oauthUser = {
+      id: "user-oauth-3",
+      email: "expirado@gmail.com",
+      email_confirmed_at: "2026-11-23T10:00:00Z",
+      user_metadata: {},
+      app_metadata: { provider: "google" },
+    };
+
+    mockExchangeCodeForSession.mockResolvedValue({
+      data: { user: oauthUser },
+      error: null,
+    });
+    mockServerGetUser.mockResolvedValue({ data: { user: oauthUser } });
+    mockAdminUsuarioMaybeSingle.mockResolvedValue({ data: null });
+    mockAdminInvitacionesOrder.mockResolvedValue({
+      data: [
+        {
+          id: "inv-expired-999",
+          empresa_id: "emp-2",
+          correo: "expirado@gmail.com",
+          estado: "pendiente",
+          vence_en: new Date(Date.now() - 86_400_000).toISOString(),
+          creado_en: new Date(Date.now() - 172_800_000).toISOString(),
+          empresas: {
+            id: "emp-2",
+            razon_social: "Servicios Sur SAC",
+            nombre_comercial: "Servicios Sur",
+            activa: true,
+            eliminado_en: null,
+          },
+          perfiles: { nombre: "Operario" },
+        },
+      ],
+    });
+
+    const target = await resolveAuthCallbackRedirect(
+      new URL("https://app.vittkly.com/auth/callback?code=pkce-exp&from=login"),
+    );
+
+    expect(mockAdminInvitacionesUpdateIn).toHaveBeenCalledWith(
+      { estado: "vencida" },
+      "id",
+      ["inv-expired-999"],
+    );
+    expect(target).toBe("/completar-datos?inv_expired=1");
   });
 
   it("resolveAuthCallbackRedirect redirige al origen correcto cuando el usuario cancela OAuth", async () => {

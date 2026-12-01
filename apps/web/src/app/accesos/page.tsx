@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { resolveUserOnboardingState } from "@/features/auth/services/oauth-onboarding.service";
 import {
   getMisAccesos,
   getOrganizationOptions,
@@ -16,15 +17,27 @@ interface AccesosPageProps {
 export default async function AccesosPage({ searchParams }: AccesosPageProps) {
   const [
     { userId, organizations, totalActiveCount },
+    onboarding,
     cookieStore,
     resolvedSearchParams,
   ] = await Promise.all([
     getOrganizationOptions(),
+    resolveUserOnboardingState({ markExpired: true }),
     cookies(),
     searchParams ?? Promise.resolve<{ stay?: string | string[] }>({}),
   ]);
 
-  if (!userId) redirect("/login");
+  if (!userId || onboarding.kind === "unauthenticated") redirect("/login");
+
+  if (onboarding.kind === "pending_oauth_invitation") {
+    redirect(
+      `/activar-invitacion?invitacion=${encodeURIComponent(onboarding.primaryInvitationId)}`,
+    );
+  }
+
+  if (onboarding.kind === "incomplete_profile" || onboarding.kind === "staff") {
+    redirect("/completar-datos");
+  }
 
   const stayParam = resolvedSearchParams.stay;
   const shouldStay = Array.isArray(stayParam)

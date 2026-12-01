@@ -1,7 +1,7 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { safeRelativePath } from "@/lib/site-url";
-import { initializeOrganizationContext } from "@/features/tenants/services/org-session";
+import { resolvePostAuthDestination } from "./oauth-onboarding.service";
 
 const ALLOWED_OTP_TYPES = [
   "recovery",
@@ -24,7 +24,8 @@ export async function resolveAuthCallbackRedirect(
   const rawType = requestUrl.searchParams.get("type");
   const providerError = requestUrl.searchParams.get("error");
   const rawFrom = requestUrl.searchParams.get("from");
-  const errorOriginPath = rawFrom === "register" ? "/register" : "/login";
+  const entryOrigin = rawFrom === "register" ? "register" : "login";
+  const errorOriginPath = entryOrigin === "register" ? "/register" : "/login";
 
   if (providerError) {
     const errorCode =
@@ -68,13 +69,28 @@ export async function resolveAuthCallbackRedirect(
           .limit(1);
 
         if (!existingMemberships || existingMemberships.length === 0) {
+          if (
+            typeof meta.tipo_documento === "string" &&
+            typeof meta.numero_documento === "string" &&
+            meta.numero_documento.trim()
+          ) {
+            await supabase
+              .from("usuarios")
+              .update({
+                tipo_documento: meta.tipo_documento,
+                numero_documento: meta.numero_documento.trim().toUpperCase(),
+                correo_verificado_en: new Date().toISOString(),
+              })
+              .eq("id", data.user.id);
+          }
+
           await supabase.rpc("crear_cuenta_y_empresa", {
             p_nombre_empresa: meta.company_name.trim(),
-            p_ruc: typeof meta.ruc === "string" ? meta.ruc : null,
+            p_ruc: typeof meta.ruc === "string" ? meta.ruc : undefined,
             p_plan_codigo:
               typeof meta.plan_code === "string" ? meta.plan_code : "crece",
-            p_rubro: typeof meta.rubro === "string" ? meta.rubro : null,
-            p_ciudad: typeof meta.ciudad === "string" ? meta.ciudad : null,
+            p_rubro: typeof meta.rubro === "string" ? meta.rubro : undefined,
+            p_ciudad: typeof meta.ciudad === "string" ? meta.ciudad : undefined,
             p_modo: "plan_propio",
             p_periodo:
               typeof meta.periodo === "string" ? meta.periodo : "mensual",
@@ -88,13 +104,10 @@ export async function resolveAuthCallbackRedirect(
       );
     }
 
-    if (next === "/accesos/auto") {
-      return (await initializeOrganizationContext()) === "ready"
-        ? "/dashboard"
-        : "/accesos";
-    }
-
-    return next;
+    return resolvePostAuthDestination({
+      from: entryOrigin,
+      next,
+    });
   }
 
   if (tokenHash && type) {
@@ -103,12 +116,13 @@ export async function resolveAuthCallbackRedirect(
       type,
     });
     if (!error) {
-      if (next === "/accesos/auto") {
-        return (await initializeOrganizationContext()) === "ready"
-          ? "/dashboard"
-          : "/accesos";
+      if (type === "recovery") {
+        return next === "/accesos/auto" ? "/restablecer-contrasena" : next;
       }
-      return next;
+      return resolvePostAuthDestination({
+        from: entryOrigin,
+        next,
+      });
     }
   }
 

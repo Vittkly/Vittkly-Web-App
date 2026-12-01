@@ -458,7 +458,7 @@ export const offlineCacheRepository = {
           orden_trabajo_id: cached.orden_trabajo_id,
           plantilla_id: cached.plantilla_id,
           usuario_id: cached.usuario_id,
-          estado: cached.estado,
+          estado: cached.estado === 'completado' ? 'completado' : 'borrador',
           paso_actual: cached.paso_actual,
           respuestas: cached.respuestas,
           firma_inicio_path: cached.firma_inicio_path,

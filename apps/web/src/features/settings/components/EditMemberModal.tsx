@@ -206,6 +206,22 @@ export function EditMemberModal({
             </div>
           </div>
 
+          {member.corporateEmail &&
+            member.corporateEmail.toLowerCase() !==
+              member.email.toLowerCase() && (
+              <div className="flex flex-col gap-1.5">
+                <label className="text-ink-muted text-xs font-semibold tracking-wider uppercase">
+                  Correo corporativo en esta empresa
+                </label>
+                <input
+                  type="text"
+                  value={member.corporateEmail}
+                  disabled
+                  className="border-line bg-surface-sunken/50 text-ink-muted cursor-not-allowed rounded-xl border px-3.5 py-2 font-mono text-xs"
+                />
+              </div>
+            )}
+
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
               <label className="text-ink-muted text-xs font-semibold tracking-wider uppercase">

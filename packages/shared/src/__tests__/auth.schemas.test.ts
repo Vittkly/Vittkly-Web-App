@@ -5,6 +5,8 @@ import {
   pinSchema,
   internationalPhoneSchema,
   loginSchema,
+  completeOAuthProfileSchema,
+  oauthInvitationActivationSchema,
 } from '../index';
 
 describe('Shared Auth & Validation Schemas', () => {
@@ -86,6 +88,99 @@ describe('Shared Auth & Validation Schemas', () => {
     it('falla si falta la contraseña o el email', () => {
       expect(loginSchema.safeParse({ email: 'admin@vittkly.com' }).success).toBe(false);
       expect(loginSchema.safeParse({ password: 'Password123!' }).success).toBe(false);
+    });
+  });
+
+  describe('completeOAuthProfileSchema', () => {
+    it('valida y normaliza documento y celular E.164 sin requerir contraseña', () => {
+      const parsed = completeOAuthProfileSchema.safeParse({
+        firstName: '  Ana María ',
+        lastName: ' Torres Vela ',
+        tipoDocumento: 'dni',
+        numeroDocumento: ' 44556677 ',
+        countryPrefix: '+51',
+        phone: '987654321',
+        acceptTerms: true,
+      });
+
+      expect(parsed.success).toBe(true);
+      if (parsed.success) {
+        expect(parsed.data.tipoDocumento).toBe('DNI');
+        expect(parsed.data.numeroDocumento).toBe('44556677');
+        expect(parsed.data.phoneE164).toBe('+51987654321');
+      }
+    });
+
+    it('rechaza DNI inválido, celular inválido en Perú y términos sin aceptar', () => {
+      const badDoc = completeOAuthProfileSchema.safeParse({
+        firstName: 'Ana',
+        lastName: 'Torres',
+        tipoDocumento: 'DNI',
+        numeroDocumento: '1234',
+        countryPrefix: '+51',
+        phone: '987654321',
+        acceptTerms: true,
+      });
+      expect(badDoc.success).toBe(false);
+
+      const badPhone = completeOAuthProfileSchema.safeParse({
+        firstName: 'Ana',
+        lastName: 'Torres',
+        tipoDocumento: 'DNI',
+        numeroDocumento: '44556677',
+        countryPrefix: '+51',
+        phone: '123456789',
+        acceptTerms: true,
+      });
+      expect(badPhone.success).toBe(false);
+
+      const noTerms = completeOAuthProfileSchema.safeParse({
+        firstName: 'Ana',
+        lastName: 'Torres',
+        tipoDocumento: 'DNI',
+        numeroDocumento: '44556677',
+        countryPrefix: '+51',
+        phone: '987654321',
+        acceptTerms: false,
+      });
+      expect(noTerms.success).toBe(false);
+    });
+  });
+
+  describe('oauthInvitationActivationSchema', () => {
+    it('valida activación OAuth exigiendo contraseña fuerte con símbolo y celular válido', () => {
+      const valid = oauthInvitationActivationSchema.safeParse({
+        firstName: 'Carlos',
+        lastName: 'Paredes',
+        countryPrefix: '+51',
+        phone: '912345678',
+        password: 'Vittkly2026!',
+        confirmPassword: 'Vittkly2026!',
+      });
+      expect(valid.success).toBe(true);
+      if (valid.success) {
+        expect(valid.data.phoneE164).toBe('+51912345678');
+      }
+
+      const missingSymbol = oauthInvitationActivationSchema.safeParse({
+        firstName: 'Carlos',
+        lastName: 'Paredes',
+        countryPrefix: '+51',
+        phone: '912345678',
+        password: 'Vittkly2026',
+        confirmPassword: 'Vittkly2026',
+      });
+      expect(missingSymbol.success).toBe(false);
+
+      const mismatch = oauthInvitationActivationSchema.safeParse({
+        firstName: 'Carlos',
+        lastName: 'Paredes',
+        countryPrefix: '+51',
+        phone: '912345678',
+        password: 'Vittkly2026!',
+        confirmPassword: 'OtroPassword2026!',
+      });
+      expect(mismatch.success).toBe(false);
     });
   });
 });

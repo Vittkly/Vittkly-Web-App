@@ -238,7 +238,7 @@ export async function respondInvitation(params: {
   const { data, error } = await supabase.rpc("responder_invitacion", {
     p_invitacion_id: params.invitacionId,
     p_acepta: params.acepta,
-    p_motivo: params.motivo ?? null,
+    p_motivo: params.motivo ?? undefined,
   });
 
   if (error) {
@@ -284,7 +284,7 @@ export async function requestExitMembership(params: {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("solicitar_salida", {
     p_membresia_id: params.membresiaId,
-    p_motivo: params.motivo ?? null,
+    p_motivo: params.motivo ?? undefined,
   });
 
   if (error) {
@@ -323,10 +323,10 @@ export async function createAdditionalCompany(params: {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("crear_cuenta_y_empresa", {
     p_nombre_empresa: params.nombreEmpresa,
-    p_ruc: params.ruc ?? null,
+    p_ruc: params.ruc ?? undefined,
     p_plan_codigo: params.planCodigo,
-    p_rubro: params.rubro ?? null,
-    p_ciudad: params.ciudad ?? null,
+    p_rubro: params.rubro ?? undefined,
+    p_ciudad: params.ciudad ?? undefined,
     p_modo: params.modo,
     p_periodo: params.periodo,
   });

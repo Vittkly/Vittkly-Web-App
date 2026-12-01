@@ -54,7 +54,8 @@ export async function updateSession(request: NextRequest) {
     "/dashboard",
   ]);
   const isTenantProtectedRoute =
-    isWorkspaceRoute || startsWithAny(["/accesos", "/select-org"]);
+    isWorkspaceRoute ||
+    startsWithAny(["/accesos", "/select-org", "/completar-datos"]);
 
   if (!user && isStaffDashboardRoute) {
     const loginUrl = request.nextUrl.clone();

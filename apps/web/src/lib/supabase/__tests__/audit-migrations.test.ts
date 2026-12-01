@@ -623,8 +623,10 @@ describe("M1 @vittkly/db-types Parity Verification", () => {
       tabla: string;
       registro_id: string | null;
       antes: Json | null;
+      delta: Json | null;
       despues: Json | null;
       creado_en: string;
+      ip_address: unknown;
       tipo_evento: string | null;
       origen: string | null;
       actor_nombre: string | null;
@@ -632,7 +634,7 @@ describe("M1 @vittkly/db-types Parity Verification", () => {
       entidad_nombre: string | null;
       campos_modificados: string[];
       detalle: string | null;
-      metadatos: Json;
+      metadatos: NonNullable<Json>;
     };
 
     type ExpectedAuditoriaInsert = {
@@ -643,8 +645,10 @@ describe("M1 @vittkly/db-types Parity Verification", () => {
       tabla: string;
       registro_id?: string | null;
       antes?: Json | null;
+      delta?: Json | null;
       despues?: Json | null;
       creado_en?: string;
+      ip_address?: unknown;
       tipo_evento?: string | null;
       origen?: string | null;
       actor_nombre?: string | null;
@@ -652,7 +656,7 @@ describe("M1 @vittkly/db-types Parity Verification", () => {
       entidad_nombre?: string | null;
       campos_modificados?: string[];
       detalle?: string | null;
-      metadatos?: Json;
+      metadatos?: NonNullable<Json>;
     };
 
     type ExpectedAuditoriaUpdate = {
@@ -663,8 +667,10 @@ describe("M1 @vittkly/db-types Parity Verification", () => {
       tabla?: string;
       registro_id?: string | null;
       antes?: Json | null;
+      delta?: Json | null;
       despues?: Json | null;
       creado_en?: string;
+      ip_address?: unknown;
       tipo_evento?: string | null;
       origen?: string | null;
       actor_nombre?: string | null;
@@ -672,7 +678,7 @@ describe("M1 @vittkly/db-types Parity Verification", () => {
       entidad_nombre?: string | null;
       campos_modificados?: string[];
       detalle?: string | null;
-      metadatos?: Json;
+      metadatos?: NonNullable<Json>;
     };
 
     type ExpectedEsPropietarioFn = {
@@ -693,7 +699,10 @@ describe("M1 @vittkly/db-types Parity Verification", () => {
       AuditoriaRow["campos_modificados"],
       string[]
     > = true;
-    const metadatosNonNullParity: Equal<AuditoriaRow["metadatos"], Json> = true;
+    const metadatosNonNullParity: Equal<
+      AuditoriaRow["metadatos"],
+      NonNullable<Json>
+    > = true;
 
     const sampleRow = {
       id: 1,
@@ -703,8 +712,10 @@ describe("M1 @vittkly/db-types Parity Verification", () => {
       tabla: "membresias",
       registro_id: "00000000-0000-0000-0000-000000000002",
       antes: null as Json | null,
+      delta: null as Json | null,
       despues: { estado: "desactivada" } as Json,
       creado_en: "2026-11-17T00:00:00Z",
+      ip_address: null,
       tipo_evento: "suspender",
       origen: "equipo_accesos",
       actor_nombre: "Ana Admin",
@@ -714,7 +725,7 @@ describe("M1 @vittkly/db-types Parity Verification", () => {
       detalle: "Suspendió el acceso de «Luis Técnico» en la empresa",
       metadatos: {
         cambios: [{ campo: "estado", antes: "activa", despues: "desactivada" }],
-      } as Json,
+      } as NonNullable<Json>,
     } satisfies AuditoriaRow;
 
     const nullRow = {
@@ -725,8 +736,10 @@ describe("M1 @vittkly/db-types Parity Verification", () => {
       tabla: "verificaciones",
       registro_id: null,
       antes: null,
+      delta: null,
       despues: null,
       creado_en: "2026-11-17T00:00:00Z",
+      ip_address: null,
       tipo_evento: null,
       origen: null,
       actor_nombre: null,
@@ -785,7 +798,7 @@ describe("M1 @vittkly/db-types Parity Verification", () => {
       tabla: "string",
       creado_en: "string",
       campos_modificados: "string\\[\\]",
-      metadatos: "Json",
+      metadatos: "(?:NonNullable<Json>|Json)",
     };
 
     for (const [column, expectedType] of Object.entries(

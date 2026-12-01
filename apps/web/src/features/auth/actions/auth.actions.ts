@@ -74,7 +74,7 @@ export async function loginAction(
       const { data: blockedUntil } = await adminClient.rpc(
         "ingreso_bloqueado_hasta",
         {
-          identificador,
+          p_identificador: identificador,
         },
       );
 
@@ -113,15 +113,15 @@ export async function loginAction(
     if (adminClient) {
       try {
         await adminClient.rpc("registrar_intento", {
-          identificador,
-          exito: false,
+          p_identificador: identificador,
+          p_exito: false,
         });
 
         // Verificar si este fallo activó un nuevo bloqueo (30s al 3.º o 15m al 5.º)
         const { data: newBlock } = await adminClient.rpc(
           "ingreso_bloqueado_hasta",
           {
-            identificador,
+            p_identificador: identificador,
           },
         );
 
@@ -161,8 +161,8 @@ export async function loginAction(
   if (adminClient) {
     try {
       await adminClient.rpc("registrar_intento", {
-        identificador,
-        exito: true,
+        p_identificador: identificador,
+        p_exito: true,
       });
 
       // Actualizar último ingreso en usuarios si la tabla está disponible
@@ -351,10 +351,10 @@ export async function registerAction(
       // Aprovisionar cuenta, suscripción, empresa y membresía admin
       await supabase.rpc("crear_cuenta_y_empresa", {
         p_nombre_empresa: companyName,
-        p_ruc: ruc || null,
+        p_ruc: ruc || undefined,
         p_plan_codigo: planCode,
-        p_rubro: rubro || null,
-        p_ciudad: ciudad || null,
+        p_rubro: rubro || undefined,
+        p_ciudad: ciudad || undefined,
         p_modo: "plan_propio",
         p_periodo: periodo,
       });
@@ -535,7 +535,7 @@ export async function staffLoginAction(
       const { data: blockedUntil } = await adminClient.rpc(
         "ingreso_bloqueado_hasta",
         {
-          identificador,
+          p_identificador: identificador,
         },
       );
 
@@ -576,14 +576,14 @@ export async function staffLoginAction(
     if (adminClient) {
       try {
         await adminClient.rpc("registrar_intento", {
-          identificador,
-          exito: false,
+          p_identificador: identificador,
+          p_exito: false,
         });
 
         const { data: newBlock } = await adminClient.rpc(
           "ingreso_bloqueado_hasta",
           {
-            identificador,
+            p_identificador: identificador,
           },
         );
 
@@ -622,8 +622,8 @@ export async function staffLoginAction(
   if (adminClient) {
     try {
       await adminClient.rpc("registrar_intento", {
-        identificador,
-        exito: true,
+        p_identificador: identificador,
+        p_exito: true,
       });
 
       await adminClient

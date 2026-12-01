@@ -86,10 +86,19 @@ export function UsersProfilesTable({
       const q = searchQuery.toLowerCase();
       const matchName = m.fullName.toLowerCase().includes(q);
       const matchEmail = m.email.toLowerCase().includes(q);
+      const matchCorporateEmail = m.corporateEmail
+        ? m.corporateEmail.toLowerCase().includes(q)
+        : false;
       const matchPhone = m.phone ? m.phone.toLowerCase().includes(q) : false;
       const matchRole = m.role.toLowerCase().includes(q);
 
-      return matchName || matchEmail || matchPhone || matchRole;
+      return (
+        matchName ||
+        matchEmail ||
+        matchCorporateEmail ||
+        matchPhone ||
+        matchRole
+      );
     });
   }, [members, activeChip, searchQuery]);
 
@@ -442,6 +451,20 @@ export function UsersProfilesTable({
                               {member.email && (
                                 <span className="truncate">{member.email}</span>
                               )}
+                              {member.corporateEmail &&
+                                member.corporateEmail.toLowerCase() !==
+                                  member.email.toLowerCase() && (
+                                  <>
+                                    {member.email && (
+                                      <span className="text-line-strong">
+                                        ·
+                                      </span>
+                                    )}
+                                    <span className="truncate">
+                                      Corporativo: {member.corporateEmail}
+                                    </span>
+                                  </>
+                                )}
                               {member.phone && (
                                 <>
                                   {member.email && (

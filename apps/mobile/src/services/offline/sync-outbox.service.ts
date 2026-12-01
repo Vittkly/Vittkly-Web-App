@@ -174,7 +174,7 @@ async function executeOutboxItem(item: SyncOutboxItem): Promise<void> {
           usuario_id: payload.usuario_id,
           estado: payload.estado,
           paso_actual: payload.paso_actual,
-          respuestas: payload.respuestas,
+          respuestas: payload.respuestas ?? undefined,
           firma_inicio_path: payload.firma_inicio_path,
           firma_inicio_en: payload.firma_inicio_en,
           firma_conformidad_path: payload.firma_conformidad_path,

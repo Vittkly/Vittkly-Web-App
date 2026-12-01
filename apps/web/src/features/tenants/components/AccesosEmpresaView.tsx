@@ -582,6 +582,18 @@ export function AccesosEmpresaView({ data }: AccesosEmpresaViewProps) {
                             {formatDateShort(inv.vence_en)}
                           </span>
                         </p>
+                        {inv.correo_invitacion &&
+                          inv.correo_invitacion.trim().toLowerCase() !==
+                            (data.usuario.correo ?? "")
+                              .trim()
+                              .toLowerCase() && (
+                            <p className="text-ink-muted text-xs">
+                              Correo corporativo asignado:{" "}
+                              <span className="text-ink font-mono">
+                                {inv.correo_invitacion}
+                              </span>
+                            </p>
+                          )}
                       </div>
                     </div>
 
@@ -695,6 +707,18 @@ export function AccesosEmpresaView({ data }: AccesosEmpresaViewProps) {
                         <p className="text-ink-muted truncate text-xs">
                           {emp.rubro} · {emp.ciudad}
                         </p>
+                        {emp.correo_corporativo &&
+                          emp.correo_corporativo.trim().toLowerCase() !==
+                            (data.usuario.correo ?? "")
+                              .trim()
+                              .toLowerCase() && (
+                            <p className="text-ink-muted truncate text-xs">
+                              Correo en esta empresa:{" "}
+                              <span className="text-ink font-mono">
+                                {emp.correo_corporativo}
+                              </span>
+                            </p>
+                          )}
                       </div>
                     </div>
                     <div className="text-primary flex shrink-0 items-center gap-1 text-xs font-semibold">
@@ -779,6 +803,18 @@ export function AccesosEmpresaView({ data }: AccesosEmpresaViewProps) {
                           <p className="text-ink-muted truncate text-xs">
                             {emp.rubro} · {emp.ciudad}
                           </p>
+                          {emp.correo_corporativo &&
+                            emp.correo_corporativo.trim().toLowerCase() !==
+                              (data.usuario.correo ?? "")
+                                .trim()
+                                .toLowerCase() && (
+                              <p className="text-ink-muted truncate text-xs">
+                                Correo en esta empresa:{" "}
+                                <span className="text-ink font-mono">
+                                  {emp.correo_corporativo}
+                                </span>
+                              </p>
+                            )}
                         </div>
                       </div>
                       <div className="text-primary flex shrink-0 items-center gap-1 text-xs font-semibold">

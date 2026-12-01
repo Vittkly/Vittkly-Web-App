@@ -1,13 +1,31 @@
 "use server";
 
-import { createHash } from "crypto";
-import { cookies } from "next/headers";
+import { revalidatePath } from "next/cache";
+import {
+  oauthInvitationActivationSchema,
+  passwordSchema,
+} from "@vittkly/shared";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient as createServerClient } from "@/lib/supabase/server";
+import {
+  clearActiveOrganizationCookie,
+  setActiveOrganizationCookies,
+} from "@/features/tenants/services/org-session";
 import { getInvitationByToken } from "../services/invitacion-activation.service";
-import { maskContact, type OtpChannel } from "../utils/contact-mask";
+import {
+  countRemainingPendingInvitations,
+  createAndDispatchOtpVerification,
+  escapeSqlLikePattern,
+  findGlobalIdentityCollision,
+  upsertMembershipSafe,
+  verifyOtpVerificationCode,
+} from "../services/oauth-onboarding.service";
+import { type OtpChannel } from "../utils/contact-mask";
 
 export type { OtpChannel };
+
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export interface ActionResult<T = unknown> {
   success: boolean;
@@ -43,78 +61,24 @@ export async function enviarOtpActivacionAction(params: {
     };
   }
 
-  // Generar código OTP de 6 dígitos numéricos
-  const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
-  const hashedCode = createHash("sha256").update(otpCode, "utf8").digest("hex");
-  const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString(); // 15 minutos
-
   const adminClient = createAdminClient();
+  const otpResult = await createAndDispatchOtpVerification(adminClient, {
+    canal,
+    destino,
+    empresaNombre: invitation.empresaNombre,
+  });
 
-  // Registrar en public.verificaciones
-  const { error: insertError } = await adminClient
-    .from("verificaciones")
-    .insert({
-      canal,
-      destino: destino.trim().toLowerCase(),
-      codigo_hash: hashedCode,
-      intentos: 0,
-      vence_en: expiresAt,
-    });
-
-  if (insertError) {
-    console.error("[Vittkly OTP] Error registrando verificación:", insertError);
+  if (!otpResult.ok) {
     return {
       success: false,
-      error: "No se pudo emitir el código de verificación. Inténtalo de nuevo.",
+      error: otpResult.error,
     };
-  }
-
-  // Registro en consola de desarrollo para pruebas ágiles
-  if (process.env.NODE_ENV === "development") {
-    console.log(
-      `[Vittkly OTP] Código para ${destino} (${canal}) en empresa ${invitation.empresaNombre}: ${otpCode}`,
-    );
-  }
-
-  // Despacho de correo transaccional si el canal es correo y Resend está configurado
-  if (canal === "correo" && process.env.RESEND_API_KEY) {
-    try {
-      const fromEmail =
-        process.env.RESEND_FROM_EMAIL || "Vittkly <notificaciones@vittkly.com>";
-      await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          from: fromEmail,
-          to: [destino],
-          subject: `${otpCode} es tu código de confirmación en Vittkly`,
-          html: `
-            <div style="font-family: 'Segoe UI', Arial, sans-serif; max-width: 500px; margin: 0 auto; padding: 24px; color: #0E2A3B; background: #FFFFFF; border: 1px solid #DDE7EC; border-radius: 16px;">
-              <h2 style="color: #157AA8; margin-top: 0;">Código de Confirmación</h2>
-              <p>Hola,</p>
-              <p>Usa este código de 6 dígitos para verificar tu identidad y activar tu cuenta en <strong>${invitation.empresaNombre}</strong>:</p>
-              <div style="margin: 24px 0; text-align: center;">
-                <span style="font-size: 32px; font-weight: 800; letter-spacing: 6px; background: #F0F9FF; color: #157AA8; padding: 12px 24px; border-radius: 8px; border: 1px dashed #157AA8; display: inline-block; font-family: monospace;">
-                  ${otpCode}
-                </span>
-              </div>
-              <p style="font-size: 13px; color: #52626D;">Este código expira en 15 minutos. Si no solicitaste este acceso, puedes ignorar este mensaje.</p>
-            </div>
-          `,
-        }),
-      });
-    } catch (mailErr) {
-      console.warn("[Vittkly OTP] Error despachando OTP con Resend:", mailErr);
-    }
   }
 
   return {
     success: true,
     data: {
-      destinoEnmascarado: maskContact(destino, canal),
+      destinoEnmascarado: otpResult.destinoEnmascarado,
     },
   };
 }
@@ -137,14 +101,6 @@ export async function verificarOtpActivacionAction(params: {
     };
   }
 
-  const cleanCode = code.trim();
-  if (!/^\d{6}$/.test(cleanCode)) {
-    return {
-      success: false,
-      error: "Ingresa el código numérico de 6 dígitos completo.",
-    };
-  }
-
   const destino =
     canal === "correo" ? status.invitation.correo : status.invitation.celular;
 
@@ -153,68 +109,25 @@ export async function verificarOtpActivacionAction(params: {
   }
 
   const adminClient = createAdminClient();
-  const normalizedDestino = destino.trim().toLowerCase();
+  const verifyResult = await verifyOtpVerificationCode(adminClient, {
+    canal,
+    destino,
+    code,
+  });
 
-  // Buscar última verificación pendiente
-  const { data: verifRow, error: fetchError } = await adminClient
-    .from("verificaciones")
-    .select("id, codigo_hash, intentos, vence_en, verificado_en")
-    .eq("canal", canal)
-    .eq("destino", normalizedDestino)
-    .is("verificado_en", null)
-    .gt("vence_en", new Date().toISOString())
-    .order("creado_en", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  if (fetchError || !verifRow) {
+  if (!verifyResult.ok) {
     return {
       success: false,
-      error:
-        "El código ha expirado o no se encontró una solicitud activa. Solicita un nuevo código.",
+      error: verifyResult.error,
     };
   }
-
-  if (verifRow.intentos >= 5) {
-    return {
-      success: false,
-      error:
-        "Demasiados intentos incorrectos. Por seguridad, solicita un nuevo código.",
-    };
-  }
-
-  const hashedInput = createHash("sha256")
-    .update(cleanCode, "utf8")
-    .digest("hex");
-
-  if (hashedInput !== verifRow.codigo_hash) {
-    // Incrementar intentos
-    await adminClient
-      .from("verificaciones")
-      .update({ intentos: verifRow.intentos + 1 })
-      .eq("id", verifRow.id);
-
-    const remaining = 5 - (verifRow.intentos + 1);
-    return {
-      success: false,
-      error: `Código de verificación incorrecto. ${remaining > 0 ? `Te quedan ${remaining} intentos.` : "Código bloqueado; solicita uno nuevo."}`,
-    };
-  }
-
-  // Marcar verificación como completada
-  await adminClient
-    .from("verificaciones")
-    .update({
-      verificado_en: new Date().toISOString(),
-    })
-    .eq("id", verifRow.id);
 
   return { success: true };
 }
 
 /**
  * Crea la cuenta de Supabase Auth, asegura las filas en `usuarios` y `membresias`,
- * marca la invitación como aceptada e inicia sesión en la cookie.
+ * marca la invitación como aceptada e inicia sesión en la cookie (flujo por enlace token).
  */
 export async function completarActivacionAction(params: {
   token: string;
@@ -249,41 +162,30 @@ export async function completarActivacionAction(params: {
     };
   }
 
-  // Validación de contraseña segura
-  if (password.length < 8) {
+  const passwordCheck = passwordSchema.safeParse(password);
+  if (!passwordCheck.success) {
     return {
       success: false,
-      error: "La contraseña debe tener al menos 8 caracteres.",
-    };
-  }
-  if (!/[A-Z]/.test(password)) {
-    return {
-      success: false,
-      error: "La contraseña debe incluir al menos una letra mayúscula.",
-    };
-  }
-  if (!/[a-z]/.test(password)) {
-    return {
-      success: false,
-      error: "La contraseña debe incluir al menos una letra minúscula.",
-    };
-  }
-  if (!/\d/.test(password)) {
-    return {
-      success: false,
-      error: "La contraseña debe incluir al menos un número.",
+      error:
+        passwordCheck.error.issues[0]?.message ||
+        "La contraseña no cumple con los requisitos de seguridad.",
     };
   }
 
   const adminClient = createAdminClient();
   const normalizedEmail = invitation.correo.trim().toLowerCase();
 
-  // Verificar que exista una verificación completada para este destino en los últimos 30 min
+  // Verificar que exista una verificación completada para este destino o celular en los últimos 30 min
   const thirtyMinutesAgo = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+  const validTargets = [normalizedEmail];
+  if (invitation.celular) {
+    validTargets.push(invitation.celular.trim().toLowerCase());
+  }
+
   const { data: verifOk } = await adminClient
     .from("verificaciones")
     .select("id")
-    .eq("destino", normalizedEmail)
+    .in("destino", validTargets)
     .not("verificado_en", "is", null)
     .gt("verificado_en", thirtyMinutesAgo)
     .limit(1)
@@ -298,7 +200,7 @@ export async function completarActivacionAction(params: {
   }
 
   // Separar nombres y apellidos
-  const nameParts = trimmedName.split(" ").filter(Boolean);
+  const nameParts = trimmedName.split(/\s+/).filter(Boolean);
   const parsedNombres =
     nameParts.length > 1 ? nameParts.slice(0, -1).join(" ") : trimmedName;
   const parsedApellidos =
@@ -306,53 +208,63 @@ export async function completarActivacionAction(params: {
 
   let authUserId: string;
 
-  // 1. Crear el usuario en Supabase Auth
-  const { data: newAuthUser, error: authError } =
-    await adminClient.auth.admin.createUser({
-      email: normalizedEmail,
-      password: password,
-      email_confirm: true,
-      user_metadata: {
-        full_name: trimmedName,
-        nombre: trimmedName,
-      },
-    });
+  // 1. Verificar si ya existía cuenta incompleta en public.usuarios (1:1 con auth.users) antes de crear
+  const { data: existingCandidates } = await adminClient
+    .from("usuarios")
+    .select("id, correo")
+    .ilike("correo", escapeSqlLikePattern(normalizedEmail))
+    .limit(5);
 
-  if (authError || !newAuthUser?.user) {
-    // Si ya existía el usuario en Auth, intentar actualizarlo
-    if (
-      authError?.message?.includes("already registered") ||
-      authError?.message?.includes("unique")
-    ) {
-      const { data: listData } = await adminClient.auth.admin.listUsers();
-      const found = listData.users.find(
-        (u) => (u.email || "").toLowerCase() === normalizedEmail,
-      );
-      if (!found) {
-        return {
-          success: false,
-          error:
-            authError?.message || "No se pudo registrar la cuenta en Vittkly.",
-        };
-      }
-      authUserId = found.id;
+  const existingUser = (existingCandidates ?? []).find(
+    (u) => (u.correo ?? "").trim().toLowerCase() === normalizedEmail,
+  );
+
+  if (existingUser) {
+    authUserId = existingUser.id;
+    const { error: updateAuthErr } =
       await adminClient.auth.admin.updateUserById(authUserId, {
-        password: password,
+        password,
+        email_confirm: true,
         user_metadata: {
           full_name: trimmedName,
           nombre: trimmedName,
+          first_name: parsedNombres,
+          last_name: parsedApellidos || undefined,
         },
       });
-    } else {
+    if (updateAuthErr) {
+      return {
+        success: false,
+        error:
+          updateAuthErr.message ||
+          "No se pudo actualizar la cuenta en Vittkly.",
+      };
+    }
+  } else {
+    const { data: newAuthUser, error: authError } =
+      await adminClient.auth.admin.createUser({
+        email: normalizedEmail,
+        password,
+        email_confirm: true,
+        user_metadata: {
+          full_name: trimmedName,
+          nombre: trimmedName,
+          first_name: parsedNombres,
+          last_name: parsedApellidos || undefined,
+        },
+      });
+
+    if (authError || !newAuthUser?.user) {
       return {
         success: false,
         error:
           authError?.message || "No se pudo registrar la cuenta en Vittkly.",
       };
     }
-  } else {
     authUserId = newAuthUser.user.id;
   }
+
+  const nowIso = new Date().toISOString();
 
   // 2. Asegurar fila en public.usuarios (preservando identidad documental)
   const { error: userUpsertError } = await adminClient.from("usuarios").upsert({
@@ -362,6 +274,7 @@ export async function completarActivacionAction(params: {
     apellidos: parsedApellidos || null,
     correo: normalizedEmail,
     celular: invitation.celular,
+    correo_verificado_en: nowIso,
     ultima_empresa_id: invitation.empresaId,
     ...(invitation.tipoDocumento && invitation.numeroDocumento
       ? {
@@ -379,22 +292,17 @@ export async function completarActivacionAction(params: {
   }
 
   // 3. Crear/activar membresía en public.membresias
-  const { error: memberError } = await adminClient.from("membresias").upsert(
-    {
-      empresa_id: invitation.empresaId,
-      usuario_id: authUserId,
-      perfil_id: invitation.perfilId,
-      cargo: invitation.cargo,
-      acceso_web: invitation.accesoWeb,
-      acceso_app: invitation.accesoApp,
-      estado: "activa",
-      activo: true,
-      desde: new Date().toISOString(),
-      invitacion_id: invitation.id,
-      desvinculada_en: null,
-    },
-    { onConflict: "empresa_id,usuario_id" },
-  );
+  const { error: memberError } = await upsertMembershipSafe(adminClient, {
+    empresaId: invitation.empresaId,
+    usuarioId: authUserId,
+    perfilId: invitation.perfilId,
+    cargo: invitation.cargo,
+    accesoWeb: invitation.accesoWeb,
+    accesoApp: invitation.accesoApp,
+    correoCorporativo: null,
+    invitacionId: invitation.id,
+    invitadoPor: null,
+  });
 
   if (memberError) {
     console.error(
@@ -412,9 +320,10 @@ export async function completarActivacionAction(params: {
     .from("invitaciones")
     .update({
       estado: "aceptada",
-      usada_en: new Date().toISOString(),
+      usuario_id: authUserId,
+      usada_en: nowIso,
       usada_por: authUserId,
-      respondida_en: new Date().toISOString(),
+      respondida_en: nowIso,
     })
     .eq("id", invitation.id);
 
@@ -430,7 +339,6 @@ export async function completarActivacionAction(params: {
       "[Vittkly Auth] Inicio de sesión automático posterior a registro:",
       signInError,
     );
-    // Si no pudo firmar cookie automáticamente, redirigir al login
     return {
       success: true,
       data: {
@@ -439,18 +347,377 @@ export async function completarActivacionAction(params: {
     };
   }
 
-  // 6. Fijar la cookie de empresa activa en la sesión
-  const cookieStore = await cookies();
-  cookieStore.set("vittkly_active_org_id", invitation.empresaId, {
-    path: "/",
-    sameSite: "lax",
-    httpOnly: false,
+  const remaining = await countRemainingPendingInvitations(adminClient, {
+    userId: authUserId,
+    email: normalizedEmail,
+    celular: invitation.celular,
+    excludeInvitationId: invitation.id,
   });
 
+  const canEnterDashboard = invitation.accesoWeb && remaining === 0;
+  if (canEnterDashboard) {
+    await setActiveOrganizationCookies(invitation.empresaId);
+  } else {
+    await clearActiveOrganizationCookie();
+  }
+
+  revalidatePath("/", "layout");
   return {
     success: true,
     data: {
-      redirectUrl: "/dashboard",
+      redirectUrl: canEnterDashboard ? "/dashboard" : "/accesos?stay=1",
+    },
+  };
+}
+
+/**
+ * Completa la activación de una invitación `nueva_cuenta` desde una sesión OAuth
+ * (Google/Microsoft) cuyo correo ya fue verificado por el proveedor.
+ */
+export async function completarActivacionOAuthAction(params: {
+  invitacionId: string;
+  firstName: string;
+  lastName: string;
+  countryPrefix: string;
+  phone: string;
+  password: string;
+  confirmPassword: string;
+}): Promise<ActionResult<{ redirectUrl: string }>> {
+  if (!UUID_REGEX.test(params.invitacionId)) {
+    return { success: false, error: "Invitación inválida." };
+  }
+
+  const supabase = await createServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user || !user.email) {
+    return {
+      success: false,
+      error: "Tu sesión ha expirado. Inicia sesión nuevamente.",
+    };
+  }
+
+  const parsed = oauthInvitationActivationSchema.safeParse({
+    firstName: params.firstName,
+    lastName: params.lastName,
+    countryPrefix: params.countryPrefix,
+    phone: params.phone,
+    password: params.password,
+    confirmPassword: params.confirmPassword,
+  });
+
+  if (!parsed.success) {
+    return {
+      success: false,
+      error:
+        parsed.error.issues[0]?.message ||
+        "Verifica los datos ingresados antes de continuar.",
+    };
+  }
+
+  const adminClient = createAdminClient();
+  const normalizedEmail = user.email.trim().toLowerCase();
+
+  const { data: currentUserRow } = await adminClient
+    .from("usuarios")
+    .select("tipo_documento, numero_documento")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  if (
+    currentUserRow?.tipo_documento &&
+    currentUserRow?.numero_documento?.trim()
+  ) {
+    return {
+      success: false,
+      error: "Tu cuenta ya completó su activación.",
+    };
+  }
+
+  const { data: invRow } = await adminClient
+    .from("invitaciones")
+    .select(
+      "id, empresa_id, tipo, usuario_id, tipo_documento, numero_documento, correo, celular, perfil_id, cargo, acceso_web, acceso_app, vence_en, estado, creado_por",
+    )
+    .eq("id", params.invitacionId)
+    .maybeSingle();
+
+  if (
+    !invRow ||
+    invRow.tipo !== "nueva_cuenta" ||
+    invRow.usuario_id !== null ||
+    (invRow.correo ?? "").trim().toLowerCase() !== normalizedEmail
+  ) {
+    return {
+      success: false,
+      error:
+        "La invitación no corresponde a tu correo o ya no está disponible.",
+    };
+  }
+
+  if (invRow.estado !== "pendiente") {
+    return {
+      success: false,
+      error: "Esta invitación ya fue respondida o anulada.",
+    };
+  }
+
+  if (invRow.vence_en && new Date(invRow.vence_en) < new Date()) {
+    await adminClient
+      .from("invitaciones")
+      .update({ estado: "vencida" })
+      .eq("id", invRow.id);
+    return {
+      success: false,
+      error: "Esta invitación ha vencido. Completa tus datos para continuar.",
+    };
+  }
+
+  const { firstName, lastName, phoneE164, password } = parsed.data;
+  const fullName = `${firstName} ${lastName}`.trim();
+
+  const collision = await findGlobalIdentityCollision(adminClient, {
+    userId: user.id,
+    tipoDocumento: invRow.tipo_documento,
+    numeroDocumento: invRow.numero_documento,
+    phoneE164,
+  });
+
+  if (collision.kind === "collision_account") {
+    return {
+      success: false,
+      error: `El documento registrado en esta invitación ya pertenece a otra cuenta (${collision.maskedEmail}).`,
+    };
+  }
+
+  if (collision.kind === "collision_phone") {
+    return {
+      success: false,
+      error:
+        "Este número de celular ya está asociado a otra cuenta en Vittkly.",
+    };
+  }
+
+  // 1. Establecer contraseña en Supabase Auth conservando proveedores OAuth vinculados
+  const { error: authUpdateError } =
+    await adminClient.auth.admin.updateUserById(user.id, {
+      password,
+      email_confirm: true,
+      user_metadata: {
+        ...(user.user_metadata ?? {}),
+        full_name: fullName,
+        nombre: fullName,
+        first_name: firstName,
+        last_name: lastName,
+      },
+    });
+
+  if (authUpdateError) {
+    return {
+      success: false,
+      error:
+        authUpdateError.message ||
+        "No se pudo configurar tu contraseña en Vittkly.",
+    };
+  }
+
+  // Refrescar sesión SSR best-effort tras definir contraseña
+  try {
+    await supabase.auth.signInWithPassword({
+      email: normalizedEmail,
+      password,
+    });
+  } catch {
+    // La sesión OAuth vigente sigue siendo válida
+  }
+
+  const nowIso = new Date().toISOString();
+
+  // 2. Completar fila en public.usuarios con los datos de la invitación + ediciones válidas
+  const { error: userErr } = await adminClient.from("usuarios").upsert({
+    id: user.id,
+    nombre: fullName,
+    nombres: firstName,
+    apellidos: lastName,
+    correo: normalizedEmail,
+    celular: phoneE164,
+    correo_verificado_en: nowIso,
+    ultima_empresa_id: invRow.empresa_id,
+    ...(invRow.tipo_documento && invRow.numero_documento
+      ? {
+          tipo_documento: invRow.tipo_documento,
+          numero_documento: invRow.numero_documento.trim().toUpperCase(),
+        }
+      : {}),
+  });
+
+  if (userErr) {
+    console.error(
+      "[Vittkly OAuth Activation] Error actualizando usuario:",
+      userErr,
+    );
+    return {
+      success: false,
+      error: "No se pudo completar tu perfil de usuario.",
+    };
+  }
+
+  // 3. Activar membresía en la empresa de la invitación
+  const { error: memErr } = await upsertMembershipSafe(adminClient, {
+    empresaId: invRow.empresa_id,
+    usuarioId: user.id,
+    perfilId: invRow.perfil_id,
+    cargo: invRow.cargo,
+    accesoWeb: Boolean(invRow.acceso_web),
+    accesoApp: Boolean(invRow.acceso_app),
+    correoCorporativo: null,
+    invitacionId: invRow.id,
+    invitadoPor: invRow.creado_por,
+  });
+
+  if (memErr) {
+    console.error(
+      "[Vittkly OAuth Activation] Error creando membresía:",
+      memErr,
+    );
+    return {
+      success: false,
+      error: "No se pudo activar tu membresía en la empresa.",
+    };
+  }
+
+  // 4. Marcar invitación como aceptada
+  await adminClient
+    .from("invitaciones")
+    .update({
+      estado: "aceptada",
+      usuario_id: user.id,
+      usada_en: nowIso,
+      usada_por: user.id,
+      respondida_en: nowIso,
+    })
+    .eq("id", invRow.id);
+
+  // 5. Verificar si hay otras invitaciones pendientes o si solo tiene acceso móvil
+  const remaining = await countRemainingPendingInvitations(adminClient, {
+    userId: user.id,
+    email: normalizedEmail,
+    celular: phoneE164,
+    excludeInvitationId: invRow.id,
+  });
+
+  const canEnterDashboard = Boolean(invRow.acceso_web) && remaining === 0;
+  if (canEnterDashboard) {
+    await setActiveOrganizationCookies(invRow.empresa_id);
+  } else {
+    await clearActiveOrganizationCookie();
+  }
+
+  revalidatePath("/", "layout");
+  return {
+    success: true,
+    data: {
+      redirectUrl: canEnterDashboard ? "/dashboard" : "/accesos?stay=1",
+    },
+  };
+}
+
+/**
+ * Rechaza una invitación `nueva_cuenta` desde la pantalla de activación OAuth
+ * y redirige a la siguiente invitación pendiente o a `/completar-datos`.
+ */
+export async function rechazarInvitacionOAuthAction(params: {
+  invitacionId: string;
+  motivo?: string;
+}): Promise<ActionResult<{ nextUrl: string }>> {
+  if (!UUID_REGEX.test(params.invitacionId)) {
+    return { success: false, error: "Invitación inválida." };
+  }
+
+  const supabase = await createServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user || !user.email) {
+    return {
+      success: false,
+      error: "Tu sesión ha expirado. Inicia sesión nuevamente.",
+    };
+  }
+
+  const adminClient = createAdminClient();
+  const normalizedEmail = user.email.trim().toLowerCase();
+
+  const { data: invRow } = await adminClient
+    .from("invitaciones")
+    .select("id, tipo, usuario_id, correo, estado")
+    .eq("id", params.invitacionId)
+    .maybeSingle();
+
+  if (
+    !invRow ||
+    invRow.tipo !== "nueva_cuenta" ||
+    invRow.usuario_id !== null ||
+    invRow.estado !== "pendiente" ||
+    (invRow.correo ?? "").trim().toLowerCase() !== normalizedEmail
+  ) {
+    return {
+      success: false,
+      error: "La invitación no se encuentra disponible para rechazar.",
+    };
+  }
+
+  await adminClient
+    .from("invitaciones")
+    .update({
+      estado: "rechazada",
+      motivo_rechazo: params.motivo?.trim() || null,
+      respondida_en: new Date().toISOString(),
+    })
+    .eq("id", invRow.id);
+
+  // Verificar si aún quedan invitaciones pendientes vigentes para ese correo
+  const { data: nextRows } = await adminClient
+    .from("invitaciones")
+    .select("id, correo, vence_en, empresas!inner(activa, eliminado_en)")
+    .eq("tipo", "nueva_cuenta")
+    .is("usuario_id", null)
+    .eq("estado", "pendiente")
+    .neq("id", invRow.id)
+    .ilike("correo", escapeSqlLikePattern(normalizedEmail))
+    .order("creado_en", { ascending: false })
+    .limit(5);
+
+  const nowMs = Date.now();
+  const nextPending = (
+    (nextRows ?? []) as unknown as Array<{
+      id: string;
+      correo: string | null;
+      vence_en: string | null;
+      empresas:
+        | { activa: boolean; eliminado_en: string | null }
+        | Array<{ activa: boolean; eliminado_en: string | null }>
+        | null;
+    }>
+  ).find((row) => {
+    if ((row.correo ?? "").trim().toLowerCase() !== normalizedEmail) {
+      return false;
+    }
+    if (row.vence_en && new Date(row.vence_en).getTime() < nowMs) return false;
+    const emp = Array.isArray(row.empresas) ? row.empresas[0] : row.empresas;
+    return Boolean(emp && emp.activa && !emp.eliminado_en);
+  });
+
+  revalidatePath("/", "layout");
+  return {
+    success: true,
+    data: {
+      nextUrl: nextPending
+        ? `/activar-invitacion?invitacion=${encodeURIComponent(nextPending.id)}`
+        : "/completar-datos?inv_rejected=1",
     },
   };
 }

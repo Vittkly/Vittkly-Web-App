@@ -44,11 +44,13 @@ export interface MisAccesosEmpresa {
   es_propietario: boolean;
   acceso_web: boolean;
   acceso_app: boolean;
+  correo_corporativo?: string | null;
   solicitud_salida?: SolicitudSalidaInfo | null;
 }
 
 export interface MisAccesosInvitacion {
   id: string;
+  tipo?: string;
   empresa_id: string;
   empresa_nombre: string;
   empresa_logo_ruta?: string | null;
@@ -59,6 +61,7 @@ export interface MisAccesosInvitacion {
   invitador_nombre: string;
   acceso_web: boolean;
   acceso_app: boolean;
+  correo_invitacion?: string | null;
   vence_en: string;
   creado_en: string;
 }
@@ -75,7 +78,13 @@ export interface CuentaActualInfo {
 export interface MisAccesosUsuario {
   id: string;
   nombre: string;
+  nombres?: string | null;
+  apellidos?: string | null;
+  tipo_documento?: string | null;
+  numero_documento?: string | null;
   correo: string | null;
+  celular?: string | null;
+  perfil_completo?: boolean;
   ultima_empresa_id: string | null;
   prueba_usada_en: string | null;
 }
