@@ -976,32 +976,34 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
             </Link>
           )}
 
-          {/* Configuraciones (exclusivo para Dueño o Administrador) */}
-          {canAccessConfig && (
-            <Link
-              href="/dashboard/configuraciones"
-              title="Configuraciones"
-              className={`flex h-9 items-center rounded-lg text-xs font-semibold transition-colors ${
-                isExpanded ? "gap-2.5 px-2.5" : "justify-center px-0"
-              } ${
+          {/* Configuraciones (admins ven todo; otros roles ven solo Seguridad) */}
+          <Link
+            href={
+              canAccessConfig
+                ? "/dashboard/configuraciones"
+                : "/dashboard/configuraciones/seguridad"
+            }
+            title="Configuraciones"
+            className={`flex h-9 items-center rounded-lg text-xs font-semibold transition-colors ${
+              isExpanded ? "gap-2.5 px-2.5" : "justify-center px-0"
+            } ${
+              isCurrent("/dashboard/configuraciones")
+                ? "bg-primary-soft text-primary-ink font-bold"
+                : `text-ink ${itemHoverBg}`
+            }`}
+          >
+            <Settings
+              className={`h-4 w-4 shrink-0 ${
                 isCurrent("/dashboard/configuraciones")
-                  ? "bg-primary-soft text-primary-ink font-bold"
-                  : `text-ink ${itemHoverBg}`
+                  ? "text-primary-ink"
+                  : "text-ink-muted"
               }`}
-            >
-              <Settings
-                className={`h-4 w-4 shrink-0 ${
-                  isCurrent("/dashboard/configuraciones")
-                    ? "text-primary-ink"
-                    : "text-ink-muted"
-                }`}
-                strokeWidth={1.75}
-              />
-              <span className={isExpanded ? "truncate" : "hidden"}>
-                Configuraciones
-              </span>
-            </Link>
-          )}
+              strokeWidth={1.75}
+            />
+            <span className={isExpanded ? "truncate" : "hidden"}>
+              Configuraciones
+            </span>
+          </Link>
         </nav>
 
         {/* 3. Footer fijo en la parte inferior (shrink-0 mt-auto) */}

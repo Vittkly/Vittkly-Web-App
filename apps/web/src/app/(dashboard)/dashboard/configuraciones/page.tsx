@@ -1,6 +1,7 @@
 import React from "react";
 import { redirect } from "next/navigation";
 import { resolveActiveOrganization } from "@/features/tenants/services/tenants.service";
+import { getDashboardContext } from "@/features/dashboard/services/modules.service";
 import {
   getUsersProfilesBundle,
   parseUsersProfilesTab,
@@ -15,6 +16,11 @@ export default async function ConfiguracionesIndexPage({
   const { userId, active } = await resolveActiveOrganization();
   if (!userId) redirect("/login");
   if (!active) redirect("/accesos");
+
+  const context = await getDashboardContext(active.id);
+  if (!context?.canAccessConfig) {
+    redirect("/dashboard/configuraciones/seguridad");
+  }
 
   const resolvedSearchParams = searchParams ? await searchParams : undefined;
   const initialTab = parseUsersProfilesTab(resolvedSearchParams?.tab);

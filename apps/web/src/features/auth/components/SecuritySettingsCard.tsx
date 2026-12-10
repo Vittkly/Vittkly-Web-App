@@ -3,7 +3,11 @@
 import React, { useCallback, useEffect, useState, useTransition } from "react";
 import { ShieldCheck, ShieldAlert, LogOut, Monitor, Send } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { fetchSecurityState } from "../services/mfa.client";
+import {
+  fetchSecurityState,
+  getTeam2FAReminder,
+  sendTeam2FAReminder,
+} from "../services/mfa.client";
 import { logoutAllDevicesAction } from "../actions/auth.actions";
 
 interface TotpFactor {
@@ -84,7 +88,13 @@ function formatUserAgent(
   return os ? `${browser} en ${os}` : browser;
 }
 
-export function SecuritySettingsCard() {
+export function SecuritySettingsCard({
+  empresaId,
+  isAdmin = true,
+}: {
+  empresaId?: string;
+  isAdmin?: boolean;
+} = {}) {
   const [factors, setFactors] = useState<TotpFactor[]>([]);
   const [sessions, setSessions] = useState<OpenSession[]>([]);
   const [loading, setLoading] = useState(true);
@@ -168,10 +178,21 @@ export function SecuritySettingsCard() {
       .finally(() => {
         if (active) setLoading(false);
       });
+    if (empresaId) {
+      getTeam2FAReminder(empresaId)
+        .then((info) => {
+          if (!active || !info?.enviado_en) return;
+          const ts = new Date(info.enviado_en).getTime();
+          if (Number.isFinite(ts) && Date.now() - ts < 60 * 60 * 1000) {
+            setReminderSentAt(ts);
+          }
+        })
+        .catch(() => {});
+    }
     return () => {
       active = false;
     };
-  }, []);
+  }, [empresaId]);
 
   const handleStartEnroll = async () => {
     setError(null);
@@ -344,15 +365,17 @@ export function SecuritySettingsCard() {
                 </button>
               </div>
 
-              <label className="text-ink-muted flex cursor-pointer items-center gap-2 pt-1 text-xs">
-                <input
-                  type="checkbox"
-                  checked={requireForTeam}
-                  onChange={(e) => setRequireForTeam(e.target.checked)}
-                  className="border-line bg-surface-sunken accent-primary h-4 w-4 rounded"
-                />
-                <span>Exigirla a todo mi equipo</span>
-              </label>
+              {isAdmin && (
+                <label className="text-ink-muted flex cursor-pointer items-center gap-2 pt-1 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={requireForTeam}
+                    onChange={(e) => setRequireForTeam(e.target.checked)}
+                    className="border-line bg-surface-sunken accent-primary h-4 w-4 rounded"
+                  />
+                  <span>Exigirla a todo mi equipo</span>
+                </label>
+              )}
             </div>
           ) : enrollData ? (
             <form onSubmit={handleVerifyEnroll} className="space-y-4">
@@ -436,40 +459,50 @@ export function SecuritySettingsCard() {
             </div>
           )}
 
-          <div className="border-line bg-surface-sunken/70 mt-4 space-y-3 rounded-xl border p-4">
-            <div className="space-y-1">
-              <p className="text-ink text-xs font-bold">
-                Recordatorio para tu equipo
-              </p>
-              <p className="text-ink-muted text-xs">
-                {reminderSentAt
-                  ? "Recordatorio enviado. Podrás volver a enviarlo en 1 hora."
-                  : "¿Deseas enviar un recordatorio a los usuarios a tu cargo para que activen la verificación en 2 pasos?"}
-              </p>
-            </div>
+          {isAdmin && (
+            <div className="border-line bg-surface-sunken/70 mt-4 space-y-3 rounded-xl border p-4">
+              <div className="space-y-1">
+                <p className="text-ink text-xs font-bold">
+                  Recordatorio para tu equipo
+                </p>
+                <p className="text-ink-muted text-xs">
+                  {reminderSentAt
+                    ? "Recordatorio enviado. Podrás volver a enviarlo en 1 hora."
+                    : "¿Deseas enviar un recordatorio a los usuarios a tu cargo para que activen la verificación en 2 pasos?"}
+                </p>
+              </div>
 
-            <div>
-              <button
-                type="button"
-                disabled={Boolean(reminderSentAt)}
-                onClick={() => {
-                  const now = Date.now();
-                  try {
-                    localStorage.setItem("vittkly_2fa_reminder", "1");
-                    localStorage.setItem(
-                      "vittkly_2fa_reminder_sent_at",
-                      String(now),
-                    );
-                  } catch {}
-                  setReminderSentAt(now);
-                }}
-                className="bg-primary text-surface-sunken inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <Send className="h-3.5 w-3.5" />
-                {reminderSentAt ? "Recordatorio enviado" : "Enviar mensaje"}
-              </button>
+              <div>
+                <button
+                  type="button"
+                  disabled={Boolean(reminderSentAt)}
+                  onClick={async () => {
+                    setError(null);
+                    const now = Date.now();
+                    if (empresaId) {
+                      const { error: sendErr } =
+                        await sendTeam2FAReminder(empresaId);
+                      if (sendErr) {
+                        setError(sendErr);
+                        return;
+                      }
+                    }
+                    try {
+                      localStorage.setItem(
+                        "vittkly_2fa_reminder_sent_at",
+                        String(now),
+                      );
+                    } catch {}
+                    setReminderSentAt(now);
+                  }}
+                  className="bg-primary text-surface-sunken inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  {reminderSentAt ? "Recordatorio enviado" : "Enviar mensaje"}
+                </button>
+              </div>
             </div>
-          </div>
+          )}
         </section>
 
         {/* Tarjeta 1B: Acceso del soporte de Vittkly */}

@@ -125,3 +125,37 @@ export async function closeSpecificSession(
   );
   return { error: error ? error.message : null };
 }
+
+export interface Team2FAReminderInfo {
+  enviado_en: string | null;
+  emisor_nombre: string | null;
+  es_emisor: boolean;
+  usuario_tiene_2fa: boolean;
+}
+
+export async function sendTeam2FAReminder(
+  empresaId: string,
+): Promise<{ sentAt: string | null; error: string | null }> {
+  const supabase = createClient();
+  const { data, error } = await supabase.rpc(
+    "enviar_recordatorio_2fa_empresa" as never,
+    { p_empresa_id: empresaId } as never,
+  );
+  return {
+    sentAt: typeof data === "string" ? data : null,
+    error: error ? error.message : null,
+  };
+}
+
+export async function getTeam2FAReminder(
+  empresaId: string,
+): Promise<Team2FAReminderInfo | null> {
+  const supabase = createClient();
+  const { data, error } = await supabase.rpc(
+    "obtener_recordatorio_2fa_empresa" as never,
+    { p_empresa_id: empresaId } as never,
+  );
+  if (error || !data) return null;
+  const rows = data as Team2FAReminderInfo[];
+  return rows[0] ?? null;
+}

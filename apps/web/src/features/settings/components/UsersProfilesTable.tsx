@@ -267,11 +267,17 @@ export function UsersProfilesTable({
             <span className="text-ink truncate text-sm font-bold">
               {member.fullName}
             </span>
-            {member.isOwner && (
+            {member.isOwner ? (
               <span className="bg-primary-soft text-primary-ink border-primary/20 rounded-md border px-1.5 py-0.5 text-[10px] font-bold">
-                Tú · Propietario de la cuenta
+                {member.isCurrentUser
+                  ? "Tú · Propietario de la cuenta"
+                  : "Propietario de la cuenta"}
               </span>
-            )}
+            ) : member.isCurrentUser ? (
+              <span className="bg-primary-soft text-primary-ink border-primary/20 rounded-md border px-1.5 py-0.5 text-[10px] font-bold">
+                Tú
+              </span>
+            ) : null}
           </div>
         </div>
       </div>
@@ -443,11 +449,17 @@ export function UsersProfilesTable({
               <span className="text-ink truncate text-sm font-bold">
                 {member.fullName}
               </span>
-              {member.isOwner && (
+              {member.isOwner ? (
                 <span className="bg-primary-soft text-primary-ink border-primary/20 rounded-md border px-1.5 py-0.5 text-[10px] font-bold">
-                  Tú · Propietario de la cuenta
+                  {member.isCurrentUser
+                    ? "Tú · Propietario de la cuenta"
+                    : "Propietario de la cuenta"}
                 </span>
-              )}
+              ) : member.isCurrentUser ? (
+                <span className="bg-primary-soft text-primary-ink border-primary/20 rounded-md border px-1.5 py-0.5 text-[10px] font-bold">
+                  Tú
+                </span>
+              ) : null}
             </div>
             {renderPersonaMeta(member)}
           </div>
