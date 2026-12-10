@@ -8,3 +8,5 @@ export * from "./FeedbackBanner";
 export * from "./Skeleton";
 export * from "./ThemeToggle";
 export * from "./CurrentYear";
+export * from "./ResponsiveModal";
+export * from "./ResponsiveTable";

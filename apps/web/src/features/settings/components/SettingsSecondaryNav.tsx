@@ -19,7 +19,7 @@ import {
   HeartHandshake,
   MessageSquare,
   Users,
-  Sparkles,
+  CreditCard,
 } from "lucide-react";
 import {
   SETTINGS_CATEGORIES,
@@ -42,7 +42,7 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   "post-venta": HeartHandshake,
   "mensajes-avisos": MessageSquare,
   "usuarios-perfiles": Users,
-  "mi-plan": Sparkles,
+  "mi-plan": CreditCard,
 };
 
 export function SettingsSecondaryNav() {
@@ -54,6 +54,12 @@ export function SettingsSecondaryNav() {
         pathname === "/dashboard/configuraciones" ||
         pathname === "/dashboard/configuraciones/" ||
         pathname === "/dashboard/configuraciones/usuarios-perfiles"
+      );
+    }
+    if (slug === "mi-plan") {
+      return (
+        pathname === "/dashboard/configuraciones/mi-plan" ||
+        pathname === "/dashboard/configuraciones/plan"
       );
     }
     return pathname === `/dashboard/configuraciones/${slug}`;

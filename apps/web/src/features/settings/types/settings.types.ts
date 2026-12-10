@@ -589,6 +589,7 @@ export const SETTINGS_SUBMODULES: SettingsSubmodule[] = [
     categoryLabel: "CUENTA VITTKLY",
     description:
       "Suscripción activa, licencias de técnicos, almacenamiento y facturación SaaS.",
+    isActiveModule: true,
   },
 ];
 

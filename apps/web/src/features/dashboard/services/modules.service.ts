@@ -2,8 +2,9 @@ import "server-only";
 
 import {
   CANONICAL_MODULES,
-  getPlanModuleCodes,
   getRequiredPlanBadgeLabel,
+  getRequiredPlanTooltip,
+  isModuleVisibleForOperationModel,
   isTenantAdminRole,
   normalizeModuleCodesToCanonical,
   type CanonicalModuleCode,
@@ -13,6 +14,17 @@ import { createClient as createServerClient } from "@/lib/supabase/server";
 import type { Database } from "@/types/database.types";
 
 export type PlanCodigo = PlanCode;
+
+export interface PlanLockedModule {
+  codigo: CanonicalModuleCode;
+  nombre: string;
+  grupo: string;
+  minPlan: PlanCodigo;
+  requiredPlan: string;
+  tooltip: string;
+  description: string;
+  href: string;
+}
 
 export interface ModulePermissionDetail {
   code: string;
@@ -57,9 +69,10 @@ export interface DashboardContextResult {
     id: string;
     codigo: PlanCodigo;
     nombre: string;
-    usuariosIncluidos: number;
+    estado: string;
     estadoSuscripcion: string;
     pruebaHasta: string | null;
+    usuariosIncluidos: number;
   };
   activeProfile: {
     id: string;
@@ -75,17 +88,13 @@ export interface DashboardContextResult {
     canValidateServices: boolean;
     canEditConfig: boolean;
     canManageUsers: boolean;
+    canManagePlan: boolean;
   };
   canAccessConfig: boolean;
   allowedModules: CanonicalModuleCode[];
   allowedByPlanModules: CanonicalModuleCode[];
   enabledModules: EnrichedModule[];
-  planLockedModules: Array<{
-    codigo: string;
-    nombre: string;
-    grupo: string;
-    requiredPlan: string;
-  }>;
+  planLockedModules: PlanLockedModule[];
   roleRestrictedModules: Array<{
     codigo: string;
     nombre: string;
@@ -114,13 +123,7 @@ const CANONICAL_DB_FALLBACK: Database["public"]["Tables"]["modulos"]["Row"][] =
           ? "reportes"
           : "sin_grupo"
         : m.process,
-    modelo:
-      m.code === "cotizaciones" ||
-      m.code === "post_venta" ||
-      m.code === "marketing" ||
-      m.code === "sitio_web_reservas"
-        ? "visita"
-        : "comun",
+    modelo: m.modelo,
     etapa: m.minPlan === "inicia" ? 1 : m.minPlan === "crece" ? 2 : 3,
     disponible: !m.isPronto,
     orden: m.orden,
@@ -272,48 +275,81 @@ export async function getDashboardContext(
       activa: true,
     };
 
-  // 5. Consultar la Suscripción y el Plan Activo de la Empresa
-  let activePlanCodigo: PlanCodigo = "empresa";
-  let planNombre = "Empresa";
-  let planUsuarios = 15;
-  let subEstado = "prueba";
+  // 5. Consultar la Suscripción y el Plan Activo de la Empresa (fail-closed si no existe)
+  let activePlanCodigo: PlanCodigo = "inicia";
+  let planNombre = "Sin suscripción";
+  let planUsuarios = 0;
+  let subEstado = "suspendida";
   let subPruebaHasta: string | null = null;
   let planId = "";
+  let accountOwnerId: string | null = null;
 
-  try {
-    const { data: cuentaData } = await supabase
-      .from("cuentas")
-      .select("*, suscripciones(*, planes(*))")
-      .eq("id", activeEmpresa.cuenta_id)
-      .maybeSingle();
+  const { data: cuentaData, error: cuentaError } = await supabase
+    .from("cuentas")
+    .select("*, suscripciones(*, planes(*))")
+    .eq("id", activeEmpresa.cuenta_id)
+    .maybeSingle();
 
-    const suscripcion =
-      cuentaData?.suscripciones as unknown as Database["public"]["Tables"]["suscripciones"]["Row"] & {
-        planes?: Database["public"]["Tables"]["planes"]["Row"];
-      };
-
-    if (suscripcion) {
-      subEstado = suscripcion.estado || "prueba";
-      subPruebaHasta = suscripcion.prueba_hasta || null;
-      if (suscripcion.planes) {
-        planId = suscripcion.planes.id;
-        activePlanCodigo = normalizePlanCodigo(suscripcion.planes.codigo);
-        planNombre = suscripcion.planes.nombre || "Empresa";
-        planUsuarios = suscripcion.planes.usuarios_incluidos || 15;
-      }
-    }
-  } catch (err) {
-    console.warn("[Vittkly Dashboard] Error obteniendo cuenta/plan:", err);
+  if (cuentaError) {
+    console.error(
+      "[Vittkly Dashboard] Error obteniendo cuenta/plan:",
+      cuentaError,
+    );
+    throw new Error("No se pudo verificar la suscripción de la empresa.");
   }
 
-  // 6. Consultar Módulos Permitidos por el Plan (public.plan_modulos -> fallback matriz 10/16/19)
+  accountOwnerId = cuentaData?.propietario_id ?? null;
+
+  const rawSuscripcion = cuentaData?.suscripciones;
+  const suscripcion = (Array.isArray(rawSuscripcion)
+    ? rawSuscripcion[0]
+    : rawSuscripcion) as unknown as
+    | (Database["public"]["Tables"]["suscripciones"]["Row"] & {
+        planes?: Database["public"]["Tables"]["planes"]["Row"];
+      })
+    | undefined;
+
+  if (suscripcion) {
+    subEstado = suscripcion.estado || "suspendida";
+    subPruebaHasta = suscripcion.prueba_hasta || null;
+    if (suscripcion.planes) {
+      planId = suscripcion.planes.id;
+      activePlanCodigo = normalizePlanCodigo(suscripcion.planes.codigo);
+      planNombre = suscripcion.planes.nombre || "Inicia";
+      planUsuarios = suscripcion.planes.usuarios_incluidos ?? 0;
+    }
+  }
+
+  // 6. Consultar Módulos Permitidos por el Plan (prueba 30 días / suspendida / public.plan_modulos sin fallback TS)
+  const normalizedSubEstado = subEstado.trim().toLowerCase();
+  const pruebaHastaMs = subPruebaHasta
+    ? new Date(subPruebaHasta).getTime()
+    : Number.NaN;
+  const isActiveTrial =
+    normalizedSubEstado === "prueba" &&
+    Boolean(subPruebaHasta) &&
+    Number.isFinite(pruebaHastaMs) &&
+    pruebaHastaMs > Date.now();
+  const isSuspendedOrCanceled =
+    normalizedSubEstado === "suspendida" || normalizedSubEstado === "cancelada";
+
   let allowedByPlanSet = new Set<CanonicalModuleCode>();
 
-  if (planId) {
-    const { data: planModulosRows } = await supabase
+  if (isActiveTrial) {
+    allowedByPlanSet = new Set(CANONICAL_MODULES.map((m) => m.code));
+  } else if (!isSuspendedOrCanceled && planId) {
+    const { data: planModulosRows, error: planModulosError } = await supabase
       .from("plan_modulos")
       .select("modulo_codigo")
       .eq("plan_id", planId);
+
+    if (planModulosError) {
+      console.error(
+        "[Vittkly Dashboard] Error obteniendo módulos del plan:",
+        planModulosError,
+      );
+      throw new Error("No se pudieron verificar los módulos del plan.");
+    }
 
     if (planModulosRows && planModulosRows.length > 0) {
       const normalized = normalizeModuleCodesToCanonical(
@@ -323,10 +359,6 @@ export async function getDashboardContext(
         allowedByPlanSet = new Set(normalized);
       }
     }
-  }
-
-  if (allowedByPlanSet.size === 0) {
-    allowedByPlanSet = new Set(getPlanModuleCodes(activePlanCodigo));
   }
 
   const allowedByPlanModules = CANONICAL_MODULES.filter((m) =>
@@ -418,6 +450,8 @@ export async function getDashboardContext(
     isAdmin ||
     (userPermissionsMap.has("usuarios.invitar") &&
       userPermissionsMap.get("usuarios.invitar")?.alcance !== "ninguna");
+  const canManagePlan =
+    !isSimulated && (effectiveIsOwner || accountOwnerId === authUser.id);
 
   // Consultar empresa_configuracion para menu_acordeon y catálogo de módulos en paralelo
   const [{ data: dbModulos }, { data: empresaCfgRow }] = await Promise.all([
@@ -440,12 +474,7 @@ export async function getDashboardContext(
 
   const allowedModules: CanonicalModuleCode[] = [];
   const enabledModules: EnrichedModule[] = [];
-  const planLockedModules: Array<{
-    codigo: string;
-    nombre: string;
-    grupo: string;
-    requiredPlan: string;
-  }> = [];
+  const planLockedModules: PlanLockedModule[] = [];
   const roleRestrictedModules: Array<{
     codigo: string;
     nombre: string;
@@ -453,6 +482,15 @@ export async function getDashboardContext(
   }> = [];
 
   for (const modMeta of CANONICAL_MODULES) {
+    if (
+      !isModuleVisibleForOperationModel(
+        modMeta.modelo,
+        activeEmpresa.modelo_operacion,
+      )
+    ) {
+      continue;
+    }
+
     const dbRow = dbModuloByCode.get(modMeta.code);
     const grupo =
       modMeta.process === "root"
@@ -460,6 +498,17 @@ export async function getDashboardContext(
           ? "reportes"
           : "sin_grupo"
         : modMeta.process;
+    const isProntoModule = Boolean(modMeta.isPronto);
+
+    if (isProntoModule && !isAdmin) {
+      roleRestrictedModules.push({
+        codigo: modMeta.code,
+        nombre: modMeta.label,
+        grupo,
+      });
+      continue;
+    }
+
     const isAllowedByPlan = allowedByPlanSet.has(modMeta.code);
     const hasViewPermission = isAdmin || profileAllowedSet.has(modMeta.code);
 
@@ -570,12 +619,16 @@ export async function getDashboardContext(
         permissions: modulePermissions,
         permissionSummary: summary,
       });
-    } else if (!isAllowedByPlan) {
+    } else if (!isAllowedByPlan && hasViewPermission) {
       planLockedModules.push({
         codigo: modMeta.code,
         nombre: modMeta.label,
         grupo,
+        minPlan: modMeta.minPlan,
         requiredPlan: getRequiredPlanBadgeLabel(modMeta.minPlan),
+        tooltip: getRequiredPlanTooltip(modMeta.minPlan),
+        description: modMeta.description,
+        href: modMeta.href,
       });
     } else {
       roleRestrictedModules.push({
@@ -639,9 +692,10 @@ export async function getDashboardContext(
       id: planId,
       codigo: activePlanCodigo,
       nombre: planNombre,
-      usuariosIncluidos: planUsuarios,
+      estado: subEstado,
       estadoSuscripcion: subEstado,
       pruebaHasta: subPruebaHasta,
+      usuariosIncluidos: planUsuarios,
     },
     activeProfile: {
       id: activePerfilRow?.id || "",
@@ -657,6 +711,7 @@ export async function getDashboardContext(
       canValidateServices,
       canEditConfig,
       canManageUsers,
+      canManagePlan,
     },
     canAccessConfig,
     allowedModules,
@@ -837,4 +892,30 @@ export async function getStaffDashboardContext(): Promise<StaffDashboardContextR
       staffRole === "admin" ? "Superadmin Plataforma" : "Soporte Staff Vittkly",
     enabledModules,
   };
+}
+
+export async function logModuleLockView(
+  empresaId: string,
+  moduloCodigo: string,
+  supabaseClient?: Awaited<ReturnType<typeof createServerClient>>,
+): Promise<void> {
+  if (!empresaId || !moduloCodigo) return;
+  try {
+    const supabase = supabaseClient ?? (await createServerClient());
+    const { error } = await supabase.rpc("registrar_bloqueo_modulo", {
+      p_empresa_id: empresaId,
+      p_modulo_codigo: moduloCodigo,
+    });
+    if (error) {
+      console.warn(
+        "[Vittkly Dashboard] No se pudo registrar bloqueo de módulo:",
+        error.message,
+      );
+    }
+  } catch (err) {
+    console.warn(
+      "[Vittkly Dashboard] Error inesperado registrando bloqueo de módulo:",
+      err,
+    );
+  }
 }
