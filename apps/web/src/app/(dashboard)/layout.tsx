@@ -5,6 +5,7 @@ import { getDashboardContext } from "@/features/dashboard/services/modules.servi
 import { getUserMenuPreferences } from "@/features/dashboard/services/menu-preferences.service";
 import { getModuleCounters } from "@/features/dashboard/services/module-counters.service";
 import { DashboardSidebar } from "@/features/dashboard/components/DashboardSidebar";
+import { MobileCompanyTopBar } from "@/features/dashboard/components/MobileCompanyTopBar";
 import { NoModulesAssignedView } from "@/features/dashboard/components/NoModulesAssignedView";
 import { PendingInvitationsBanner } from "@/features/dashboard/components/PendingInvitationsBanner";
 import { WebMobileTabBar } from "@/features/dashboard/components/WebMobileTabBar";
@@ -77,7 +78,7 @@ export default async function TenantDashboardLayout({
   return (
     <div
       id="appShell"
-      className="bg-surface flex min-h-dvh flex-col transition-colors lg:flex-row"
+      className="bg-surface flex min-h-dvh flex-col overflow-x-clip transition-colors min-[900px]:flex-row"
     >
       <DashboardSidebar
         homePath="/dashboard"
@@ -99,7 +100,22 @@ export default async function TenantDashboardLayout({
         menuAcordeon={context.activeOrganization.menuAcordeon}
       />
 
-      <main className="bg-surface flex min-w-0 flex-1 flex-col overflow-y-auto pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-0">
+      <MobileCompanyTopBar
+        companyName={
+          context.activeOrganization.nombreComercial ||
+          context.activeOrganization.razonSocial ||
+          active.name
+        }
+        roleName={context.activeProfile.nombre}
+        organizations={organizations}
+        activeOrganizationId={active.id}
+        pendingInvitationsCount={pendingInvitationsCount}
+        logoUrl={context.activeOrganization.logoRuta}
+        menuIconUrl={context.activeOrganization.iconoMenuRuta}
+        brandColor={context.activeOrganization.colorMarca}
+      />
+
+      <main className="bg-surface flex min-w-0 flex-1 flex-col overflow-y-auto pb-[calc(5rem+env(safe-area-inset-bottom))] min-[900px]:pb-0">
         <PendingInvitationsBanner count={pendingInvitationsCount} />
         {children}
       </main>
@@ -109,9 +125,13 @@ export default async function TenantDashboardLayout({
         planLockedModules={context.planLockedModules}
         moduleCounters={moduleCounters}
         canAccessConfig={context.canAccessConfig}
+        canAccessAcademy={context.allowedModules.includes(
+          "biblioteca_academia",
+        )}
         organizations={organizations}
         activeOrganizationId={active.id}
         pendingInvitationsCount={pendingInvitationsCount}
+        user={context.user}
         activeProfile={context.activeProfile}
       />
     </div>

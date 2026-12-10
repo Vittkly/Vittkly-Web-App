@@ -454,7 +454,7 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
       {/* Espaciador en flujo para reservar el ancho fijo sin modificar <main> en hover */}
       <div
         aria-hidden="true"
-        className={`hidden shrink-0 transition-all duration-200 lg:block ${
+        className={`hidden shrink-0 transition-all duration-200 min-[900px]:block ${
           isCollapsed ? "w-[64px]" : "w-[240px]"
         }`}
       />
@@ -479,7 +479,7 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
             if (isCollapsed) setShowOrgMenu(false);
           }
         }}
-        className={`side border-line fixed inset-y-0 left-0 z-40 hidden h-screen flex-col border-r transition-all duration-200 lg:flex ${
+        className={`side border-line fixed inset-y-0 left-0 z-40 hidden h-screen flex-col border-r transition-all duration-200 min-[900px]:flex ${
           isExpanded ? "w-[240px] p-3" : "w-[64px] px-2 py-3"
         } ${isCollapsed && isExpanded ? "bg-surface-raised shadow-2" : "bg-surface-sunken"}`}
       >

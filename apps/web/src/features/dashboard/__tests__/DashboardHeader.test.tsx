@@ -69,11 +69,23 @@ describe("DashboardHeader", () => {
 
     const sub = screen.getByText(longSubtitle);
     expect(sub.className).not.toContain("truncate");
+    expect(sub.className).toContain("hidden");
+    expect(sub.className).toContain("min-[900px]:block");
 
     const configLink = screen.getByRole("link", { name: "Configuraciones" });
     expect(configLink).toHaveAttribute("href", "/dashboard/configuraciones");
     expect(configLink.className).toContain("hidden");
-    expect(configLink.className).toContain("lg:inline-flex");
+    expect(configLink.className).toContain("min-[900px]:inline-flex");
+
+    const helpBtn = screen.getByRole("button", { name: "Centro de ayuda" });
+    expect(helpBtn.className).toContain("h-11");
+    expect(helpBtn.className).toContain("w-11");
+    expect(helpBtn.className).toContain("rounded-xl");
+
+    const bellBtn = screen.getByRole("button", { name: /^Avisos$/i });
+    expect(bellBtn.className).toContain("h-11");
+    expect(bellBtn.className).toContain("w-11");
+    expect(bellBtn.className).toContain("rounded-xl");
   });
 
   it("abre el modal de ayuda accesible fuera del banner (sin backdrop-blur-md) y lo cierra con Escape o clic en el fondo", () => {
@@ -143,9 +155,24 @@ describe("DashboardHeader", () => {
       screen.getByRole("heading", { level: 1, name: "Liquidaciones" }),
     ).toBeInTheDocument();
 
-    const searchBtn = screen.getByRole("button", { name: "Buscar" });
-    expect(searchBtn).toBeDisabled();
-    expect(searchBtn).toHaveTextContent("Buscar...");
-    expect(searchBtn).toHaveTextContent("Ctrl K");
+    const searchBtns = screen.getAllByRole("button", { name: "Buscar" });
+    expect(searchBtns).toHaveLength(2);
+
+    const mobileSearchBtn = searchBtns.find((btn) =>
+      btn.className.includes("min-[900px]:hidden"),
+    );
+    expect(mobileSearchBtn).toBeDefined();
+    expect(mobileSearchBtn).toBeDisabled();
+    expect(mobileSearchBtn?.className).toContain("h-11");
+    expect(mobileSearchBtn?.className).toContain("w-11");
+    expect(mobileSearchBtn?.className).toContain("rounded-xl");
+
+    const desktopSearchBtn = searchBtns.find((btn) =>
+      btn.textContent?.includes("Ctrl K"),
+    );
+    expect(desktopSearchBtn).toBeDefined();
+    expect(desktopSearchBtn).toBeDisabled();
+    expect(desktopSearchBtn).toHaveTextContent("Buscar...");
+    expect(desktopSearchBtn).toHaveTextContent("Ctrl K");
   });
 });

@@ -51,9 +51,13 @@ describe("DashboardSidebar", () => {
     });
     expect(aside.className).toContain("bg-surface-sunken");
     expect(aside.className).toContain("w-[240px]");
+    expect(aside.className).toContain("min-[900px]:flex");
+    expect(aside.className).not.toContain("lg:flex");
 
     const spacer = container.querySelector('[aria-hidden="true"]');
     expect(spacer?.className).toContain("w-[240px]");
+    expect(spacer?.className).toContain("min-[900px]:block");
+    expect(spacer?.className).not.toContain("lg:block");
   });
 
   it("auto-abre el proceso activo para el pathname actual y se adapta al navegar", () => {
