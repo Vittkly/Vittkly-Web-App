@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState, useTransition } from "react";
 import { ShieldCheck, ShieldAlert, LogOut, Monitor, Send } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { fetchSecurityState } from "../services/mfa.client";
 import { logoutAllDevicesAction } from "../actions/auth.actions";
 
 interface TotpFactor {
@@ -139,26 +140,10 @@ export function SecuritySettingsCard() {
   const [isPending, startTransition] = useTransition();
 
   const loadFactors = useCallback(async () => {
-    setLoading(true);
     try {
-      const supabase = createClient();
-      const clientUa = getCurrentClientUserAgent();
-      if (clientUa) {
-        await supabase.rpc(
-          "registrar_user_agent_sesion" as never,
-          { p_user_agent: clientUa } as never,
-        );
-      }
-      const [{ data, error: listErr }, { data: sessData }] = await Promise.all([
-        supabase.auth.mfa.listFactors(),
-        supabase.rpc("mis_sesiones_abiertas" as never),
-      ]);
-      if (listErr) throw listErr;
-      const verified = (data?.totp ?? []).filter(
-        (f) => f.status === "verified",
-      );
-      setFactors(verified);
-      setSessions((sessData as OpenSession[] | null) ?? []);
+      const result = await fetchSecurityState(getCurrentClientUserAgent());
+      setFactors(result.factors);
+      setSessions(result.sessions);
     } catch (err) {
       console.error("[SecuritySettingsCard] Error listando factores MFA:", err);
     } finally {
@@ -167,8 +152,26 @@ export function SecuritySettingsCard() {
   }, []);
 
   useEffect(() => {
-    void loadFactors();
-  }, [loadFactors]);
+    let active = true;
+    fetchSecurityState(getCurrentClientUserAgent())
+      .then((result) => {
+        if (!active) return;
+        setFactors(result.factors);
+        setSessions(result.sessions);
+      })
+      .catch((err) => {
+        console.error(
+          "[SecuritySettingsCard] Error listando factores MFA:",
+          err,
+        );
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleStartEnroll = async () => {
     setError(null);

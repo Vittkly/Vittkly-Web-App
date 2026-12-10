@@ -3,7 +3,10 @@
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import {
+  getPendingTotpFactorId,
+  verifyTotpCode,
+} from "@/features/auth/services/mfa.client";
 
 export default function Verificar2FAPage() {
   const router = useRouter();
@@ -16,22 +19,13 @@ export default function Verificar2FAPage() {
   useEffect(() => {
     const init = async () => {
       try {
-        const supabase = createClient();
-        const { data: aalData } =
-          await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-        if (aalData?.currentLevel === "aal2") {
+        const { alreadyAal2, factorId: pendingId } =
+          await getPendingTotpFactorId();
+        if (alreadyAal2 || !pendingId) {
           router.replace("/accesos");
           return;
         }
-        const { data: factorsData } = await supabase.auth.mfa.listFactors();
-        const verifiedTotp = (factorsData?.totp ?? []).find(
-          (f) => f.status === "verified",
-        );
-        if (!verifiedTotp) {
-          router.replace("/accesos");
-          return;
-        }
-        setFactorId(verifiedTotp.id);
+        setFactorId(pendingId);
       } catch (err) {
         console.error("[Verificar2FAPage] Error cargando MFA:", err);
         setError("No se pudo verificar tu estado de 2FA.");
@@ -54,11 +48,7 @@ export default function Verificar2FAPage() {
     setSubmitting(true);
     setError(null);
     try {
-      const supabase = createClient();
-      const { error: verifyErr } = await supabase.auth.mfa.challengeAndVerify({
-        factorId,
-        code: cleanCode,
-      });
+      const { error: verifyErr } = await verifyTotpCode(factorId, cleanCode);
       if (verifyErr) {
         setError("Código incorrecto o expirado.");
         setSubmitting(false);
