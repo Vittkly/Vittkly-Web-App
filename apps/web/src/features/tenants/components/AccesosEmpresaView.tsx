@@ -169,6 +169,7 @@ export function AccesosEmpresaView({ data }: AccesosEmpresaViewProps) {
   // Estado de creación de empresa en 2 pasos (Paso 1 inline -> Paso 2 vista completa)
   const [companyDraft, setCompanyDraft] = useState<NuevaEmpresaDraft>({
     nombreEmpresa: "",
+    ruc: "",
     rubro: "",
     ciudad: "",
   });
@@ -386,7 +387,7 @@ export function AccesosEmpresaView({ data }: AccesosEmpresaViewProps) {
             nombreEmpresa: companyDraft.nombreEmpresa,
             rubro: companyDraft.rubro || null,
             ciudad: companyDraft.ciudad || null,
-            ruc: null,
+            ruc: companyDraft.ruc || null,
             modo: payload.modo,
             planCodigo: payload.planCodigo,
             periodo: payload.periodo,

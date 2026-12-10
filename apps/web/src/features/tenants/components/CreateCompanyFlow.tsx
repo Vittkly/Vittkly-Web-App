@@ -5,6 +5,7 @@ import { Plus } from "lucide-react";
 
 export interface NuevaEmpresaDraft {
   nombreEmpresa: string;
+  ruc: string;
   rubro: string;
   ciudad: string;
 }
@@ -31,6 +32,8 @@ export function CreateCompanyFlow({
   const [nombreEmpresa, setNombreEmpresa] = useState(
     initialDraft?.nombreEmpresa ?? "",
   );
+  const [ruc, setRuc] = useState(initialDraft?.ruc ?? "");
+  const [rucError, setRucError] = useState<string | null>(null);
   const [rubro, setRubro] = useState(initialDraft?.rubro ?? "");
   const [ciudad, setCiudad] = useState(initialDraft?.ciudad ?? "");
 
@@ -42,8 +45,15 @@ export function CreateCompanyFlow({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!nombreEmpresa.trim()) return;
+    const cleanRuc = ruc.trim();
+    if (cleanRuc && !/^\d{11}$/.test(cleanRuc)) {
+      setRucError("El RUC debe tener 11 dígitos numéricos.");
+      return;
+    }
+    setRucError(null);
     onContinueToPlan({
       nombreEmpresa: nombreEmpresa.trim(),
+      ruc: cleanRuc,
       rubro: rubro.trim(),
       ciudad: ciudad.trim(),
     });
@@ -88,6 +98,29 @@ export function CreateCompanyFlow({
             placeholder="Ej. Tienda SAC"
             className={inputClass}
           />
+        </div>
+
+        <div>
+          <label htmlFor="nueva-empresa-ruc" className={labelClass}>
+            RUC (OPCIONAL)
+          </label>
+          <input
+            id="nueva-empresa-ruc"
+            type="text"
+            inputMode="numeric"
+            maxLength={11}
+            value={ruc}
+            onChange={(e) => {
+              const digitsOnly = e.target.value.replace(/\D/g, "").slice(0, 11);
+              setRuc(digitsOnly);
+              if (rucError && (!digitsOnly || /^\d{11}$/.test(digitsOnly))) {
+                setRucError(null);
+              }
+            }}
+            placeholder="Ej. 20123456789 (11 dígitos)"
+            className={inputClass}
+          />
+          {rucError && <p className="mt-1 text-xs text-red-400">{rucError}</p>}
         </div>
 
         <div>
