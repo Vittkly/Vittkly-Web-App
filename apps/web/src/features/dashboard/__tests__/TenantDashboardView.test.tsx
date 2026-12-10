@@ -112,4 +112,39 @@ describe("TenantDashboardView, Badge y PendingInvitationsBanner", () => {
     expect(dismissBtn.className).toContain("hover:bg-surface-sunken");
     expect(dismissBtn.className).not.toContain("hover:bg-surface-alt");
   });
+
+  it("oculta NPS, Rentabilidad y Ver calendario cuando faltan en allowedModules y los muestra cuando están permitidos", () => {
+    const { rerender } = render(
+      <TenantDashboardView
+        companyName="Vitta Kleanly"
+        allowedModules={["dashboard", "trabajos", "clientes"]}
+      />,
+    );
+
+    expect(screen.queryByText("NPS")).not.toBeInTheDocument();
+    expect(screen.queryByText("Rentabilidad")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Ver calendario" }),
+    ).not.toBeInTheDocument();
+
+    rerender(
+      <TenantDashboardView
+        companyName="Vitta Kleanly"
+        allowedModules={[
+          "dashboard",
+          "trabajos",
+          "clientes",
+          "post_venta",
+          "rentabilidad",
+          "calendario",
+        ]}
+      />,
+    );
+
+    expect(screen.getByText("NPS")).toBeInTheDocument();
+    expect(screen.getByText("Rentabilidad")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Ver calendario" }),
+    ).toHaveAttribute("href", "/dashboard/calendario");
+  });
 });

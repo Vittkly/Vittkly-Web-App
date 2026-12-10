@@ -1,6 +1,13 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -13,6 +20,7 @@ import {
   FilePlus2,
   GraduationCap,
   LayoutGrid,
+  Lock,
   Plus,
   Settings,
   Users,
@@ -30,10 +38,16 @@ import { VittklyLogo } from "@/components/brand/VittklyLogo";
 import { logoutAction } from "@/features/auth/actions/auth.actions";
 import { selectOrganizationAction } from "@/features/tenants/actions/tenants.actions";
 import type { UserOrganization } from "@/features/tenants/types/tenants.types";
-import type { EnrichedModule } from "../services/modules.service";
+import { saveMenuPreferencesAction } from "../actions/menu-preferences.actions";
+import type {
+  EnrichedModule,
+  PlanLockedModule,
+} from "../services/modules.service";
 import { DashboardModuleIcon } from "./module-icons";
 
 const SIDEBAR_STORAGE_KEY = "vittkly_sidebar_collapsed";
+const OPEN_GROUPS_STORAGE_KEY = "vittkly_sidebar_open_groups";
+const emptySubscribe = () => () => {};
 
 type ProcessGroupKey = Exclude<ProcessKey, "root">;
 type OpenGroupsMap = Record<ProcessGroupKey, boolean>;
@@ -62,6 +76,7 @@ export interface DashboardSidebarProps {
   organizations?: UserOrganization[];
   activeOrganizationId?: string;
   allowedModules?: CanonicalModuleCode[];
+  planLockedModules?: PlanLockedModule[];
   modules?: EnrichedModule[];
   canAccessConfig?: boolean;
   portalLabel?: string;
@@ -73,6 +88,8 @@ export interface DashboardSidebarProps {
     esPropietario?: boolean;
   };
   initialCollapsed?: boolean;
+  initialOpenGroups?: Partial<Record<ProcessGroupKey, boolean>>;
+  moduleCounters?: Partial<Record<CanonicalModuleCode, number>>;
   pendingInvitationsCount?: number;
   logoUrl?: string | null;
   menuIconUrl?: string | null;
@@ -86,12 +103,15 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
     organizations = [],
     activeOrganizationId,
     allowedModules,
+    planLockedModules = [],
     modules,
     canAccessConfig: explicitCanAccessConfig,
     portalLabel,
     subtitleLabel,
     activeProfile,
     initialCollapsed = false,
+    initialOpenGroups,
+    moduleCounters = {},
     pendingInvitationsCount = 0,
     logoUrl = null,
     menuIconUrl = null,
@@ -105,19 +125,70 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
   const [groupState, setGroupState] = useState<{
     path: string;
     open: OpenGroupsMap;
-  }>(() => ({
-    path: pathname,
-    open: activeProcessForPath
-      ? { ...DEFAULT_OPEN_GROUPS, [activeProcessForPath]: true }
-      : { ...DEFAULT_OPEN_GROUPS },
-  }));
+    userModified?: boolean;
+  }>(() => {
+    const base: OpenGroupsMap = {
+      ...DEFAULT_OPEN_GROUPS,
+      ...(initialOpenGroups ?? {}),
+    };
+    if (activeProcessForPath) {
+      base[activeProcessForPath] = true;
+    }
+    return {
+      path: pathname,
+      open: base,
+      userModified: false,
+    };
+  });
+
+  const storedOpenGroupsRaw = useSyncExternalStore(
+    emptySubscribe,
+    () => {
+      try {
+        return window.localStorage.getItem(OPEN_GROUPS_STORAGE_KEY);
+      } catch {
+        return null;
+      }
+    },
+    () => null,
+  );
 
   const openGroups: OpenGroupsMap = useMemo(() => {
-    if (groupState.path === pathname || !activeProcessForPath) {
-      return groupState.open;
+    let base: OpenGroupsMap = groupState.open;
+    if (
+      !groupState.userModified &&
+      initialOpenGroups === undefined &&
+      storedOpenGroupsRaw
+    ) {
+      try {
+        const parsed = JSON.parse(storedOpenGroupsRaw) as Record<
+          string,
+          unknown
+        >;
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          base = { ...base };
+          for (const key of Object.keys(
+            DEFAULT_OPEN_GROUPS,
+          ) as ProcessGroupKey[]) {
+            if (typeof parsed[key] === "boolean") {
+              base[key] = parsed[key] as boolean;
+            }
+          }
+        }
+      } catch {
+        // Ignorar JSON inválido en localStorage
+      }
     }
-    return { ...groupState.open, [activeProcessForPath]: true };
-  }, [groupState, pathname, activeProcessForPath]);
+    if (!activeProcessForPath) {
+      return base;
+    }
+    return { ...base, [activeProcessForPath]: true };
+  }, [
+    groupState,
+    initialOpenGroups,
+    storedOpenGroupsRaw,
+    activeProcessForPath,
+  ]);
 
   const [isCollapsed, setIsCollapsed] = useState<boolean>(initialCollapsed);
   const [isHovered, setIsHovered] = useState<boolean>(false);
@@ -131,6 +202,34 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
   const crearMenuRef = useRef<HTMLDivElement>(null);
   const crearButtonRef = useRef<HTMLButtonElement>(null);
   const grupoButtonRef = useRef<HTMLButtonElement>(null);
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingPrefsRef = useRef<{
+    menuContraido?: boolean;
+    gruposAbiertos?: OpenGroupsMap;
+  }>({});
+
+  const queueSavePreferences = useCallback(
+    (patch: { menuContraido?: boolean; gruposAbiertos?: OpenGroupsMap }) => {
+      pendingPrefsRef.current = { ...pendingPrefsRef.current, ...patch };
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current);
+      }
+      saveTimerRef.current = setTimeout(() => {
+        const payload = pendingPrefsRef.current;
+        pendingPrefsRef.current = {};
+        void saveMenuPreferencesAction(payload).catch(() => {});
+      }, 300);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current);
+      }
+    };
+  }, []);
 
   const isExpanded = !isCollapsed || isHovered || isFocused || showGrupoModal;
   const itemHoverBg =
@@ -193,50 +292,76 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
     };
   }, [showOrgMenu, showCrearMenu, showGrupoModal]);
 
+  const persistOpenGroups = useCallback(
+    (nextOpen: OpenGroupsMap) => {
+      try {
+        window.localStorage.setItem(
+          OPEN_GROUPS_STORAGE_KEY,
+          JSON.stringify(nextOpen),
+        );
+      } catch {
+        // Ignorar errores en modo privado restringido
+      }
+      queueSavePreferences({ gruposAbiertos: nextOpen });
+    },
+    [queueSavePreferences],
+  );
+
   const handleToggleCollapse = () => {
-    setIsCollapsed((prev) => !prev);
+    const nextCollapsed = !isCollapsed;
+    setIsCollapsed(nextCollapsed);
     setIsHovered(false);
     setIsFocused(false);
     setShowOrgMenu(false);
     setShowCrearMenu(false);
+    queueSavePreferences({ menuContraido: nextCollapsed });
   };
 
   const toggleGroup = (key: ProcessGroupKey) => {
-    const nextOpen = !openGroups[key];
+    const nextOpenValue = !openGroups[key];
+    const nextOpen: OpenGroupsMap =
+      menuAcordeon && nextOpenValue
+        ? {
+            ventas: false,
+            operacion: false,
+            finanzas: false,
+            equipo: false,
+            crecimiento: false,
+            [key]: true,
+          }
+        : { ...openGroups, [key]: nextOpenValue };
     setGroupState({
       path: pathname,
-      open:
-        menuAcordeon && nextOpen
-          ? {
-              ventas: false,
-              operacion: false,
-              finanzas: false,
-              equipo: false,
-              crecimiento: false,
-              [key]: true,
-            }
-          : { ...openGroups, [key]: nextOpen },
+      open: nextOpen,
+      userModified: true,
     });
+    persistOpenGroups(nextOpen);
   };
 
   const expandAll = () => {
+    const nextOpen: OpenGroupsMap = {
+      ventas: true,
+      operacion: true,
+      finanzas: true,
+      equipo: true,
+      crecimiento: true,
+    };
     setGroupState({
       path: pathname,
-      open: {
-        ventas: true,
-        operacion: true,
-        finanzas: true,
-        equipo: true,
-        crecimiento: true,
-      },
+      open: nextOpen,
+      userModified: true,
     });
+    persistOpenGroups(nextOpen);
   };
 
   const collapseAll = () => {
+    const nextOpen: OpenGroupsMap = { ...DEFAULT_OPEN_GROUPS };
     setGroupState({
       path: pathname,
-      open: { ...DEFAULT_OPEN_GROUPS },
+      open: nextOpen,
+      userModified: true,
     });
+    persistOpenGroups(nextOpen);
   };
 
   const activeOrg =
@@ -264,6 +389,16 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
 
   const hasModule = (code: CanonicalModuleCode) => allowedSet.has(code);
 
+  const lockedMap = useMemo(() => {
+    const map = new Map<CanonicalModuleCode, PlanLockedModule>();
+    for (const item of planLockedModules) {
+      if (!allowedSet.has(item.codigo)) {
+        map.set(item.codigo, item);
+      }
+    }
+    return map;
+  }, [planLockedModules, allowedSet]);
+
   const canAccessConfig =
     explicitCanAccessConfig ??
     isTenantAdminRole(
@@ -271,19 +406,24 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
       activeProfile?.codigo,
     );
 
-  // Construir procesos visibles: únicamente los que tienen >= 1 módulo hijo habilitado
+  // Construir procesos visibles: únicamente los que tienen >= 1 módulo hijo habilitado o bloqueado por plan
   const visibleProcessSections = useMemo(() => {
     return CANONICAL_PROCESSES.map((proc) => ({
       ...proc,
       children: CANONICAL_MODULES.filter(
-        (m) => m.process === proc.key && allowedSet.has(m.code),
+        (m) =>
+          m.process === proc.key &&
+          (allowedSet.has(m.code) || lockedMap.has(m.code)),
       ),
     })).filter((proc) => proc.children.length > 0);
-  }, [allowedSet]);
+  }, [allowedSet, lockedMap]);
 
-  const hasDashboard = hasModule("dashboard");
-  const hasCalendario = hasModule("calendario");
-  const hasReportes = hasModule("reportes");
+  const lockedDashboard = lockedMap.get("dashboard");
+  const lockedCalendario = lockedMap.get("calendario");
+  const lockedReportes = lockedMap.get("reportes");
+  const hasDashboard = hasModule("dashboard") || Boolean(lockedDashboard);
+  const hasCalendario = hasModule("calendario") || Boolean(lockedCalendario);
+  const hasReportes = hasModule("reportes") || Boolean(lockedReportes);
 
   const hasAnyCrear =
     hasModule("cotizaciones") ||
@@ -314,7 +454,7 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
       {/* Espaciador en flujo para reservar el ancho fijo sin modificar <main> en hover */}
       <div
         aria-hidden="true"
-        className={`hidden shrink-0 transition-all duration-200 lg:block ${
+        className={`hidden shrink-0 transition-all duration-200 min-[900px]:block ${
           isCollapsed ? "w-[64px]" : "w-[240px]"
         }`}
       />
@@ -339,7 +479,7 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
             if (isCollapsed) setShowOrgMenu(false);
           }
         }}
-        className={`side border-line fixed inset-y-0 left-0 z-40 hidden h-screen flex-col border-r transition-all duration-200 lg:flex ${
+        className={`side border-line fixed inset-y-0 left-0 z-40 hidden h-screen flex-col border-r transition-all duration-200 min-[900px]:flex ${
           isExpanded ? "w-[240px] p-3" : "w-[64px] px-2 py-3"
         } ${isCollapsed && isExpanded ? "bg-surface-raised shadow-2" : "bg-surface-sunken"}`}
       >
@@ -572,40 +712,98 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
           {/* Raíz superior: Inicio */}
           {hasDashboard && (
             <Link
-              href={homePath}
-              title={dashboardMeta.label}
+              href={lockedDashboard?.href ?? homePath}
+              title={lockedDashboard?.tooltip ?? dashboardMeta.label}
+              aria-label={
+                lockedDashboard
+                  ? `${dashboardMeta.label} — ${lockedDashboard.tooltip}`
+                  : undefined
+              }
               className={`flex h-9 items-center rounded-lg text-xs font-semibold transition-colors ${
-                isExpanded ? "gap-2.5 px-2.5" : "justify-center px-0"
+                isExpanded
+                  ? "justify-between gap-2.5 px-2.5"
+                  : "justify-center px-0"
               } ${
                 isCurrent(homePath)
                   ? "bg-primary-soft text-primary-ink font-bold"
-                  : `text-ink ${itemHoverBg}`
+                  : lockedDashboard
+                    ? `text-ink-muted hover:text-ink ${itemHoverBg}`
+                    : `text-ink ${itemHoverBg}`
               }`}
             >
-              <LayoutGrid className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-              <span className={isExpanded ? "truncate" : "hidden"}>
-                {dashboardMeta.label}
+              <span className="flex min-w-0 items-center gap-2.5">
+                <LayoutGrid className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                <span className={isExpanded ? "truncate" : "hidden"}>
+                  {dashboardMeta.label}
+                </span>
               </span>
+              {isExpanded && lockedDashboard ? (
+                <span
+                  aria-hidden="true"
+                  className="bg-warning-soft text-warning-ink border-warning/30 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border"
+                >
+                  <Lock className="h-3 w-3" strokeWidth={2} />
+                </span>
+              ) : (
+                isExpanded &&
+                (moduleCounters.dashboard ?? 0) > 0 && (
+                  <span className="bg-primary text-on-primary inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-1 font-mono text-[10px] font-extrabold tabular-nums">
+                    {moduleCounters.dashboard! > 99
+                      ? "99+"
+                      : moduleCounters.dashboard}
+                    <span className="sr-only"> pendientes</span>
+                  </span>
+                )
+              )}
             </Link>
           )}
 
           {/* Raíz superior: Calendario */}
           {hasCalendario && (
             <Link
-              href={calendarioMeta.href}
-              title={calendarioMeta.label}
+              href={lockedCalendario?.href ?? calendarioMeta.href}
+              title={lockedCalendario?.tooltip ?? calendarioMeta.label}
+              aria-label={
+                lockedCalendario
+                  ? `${calendarioMeta.label} — ${lockedCalendario.tooltip}`
+                  : undefined
+              }
               className={`flex h-9 items-center rounded-lg text-xs font-semibold transition-colors ${
-                isExpanded ? "gap-2.5 px-2.5" : "justify-center px-0"
+                isExpanded
+                  ? "justify-between gap-2.5 px-2.5"
+                  : "justify-center px-0"
               } ${
                 isCurrent(calendarioMeta.href)
                   ? "bg-primary-soft text-primary-ink font-bold"
-                  : `text-ink ${itemHoverBg}`
+                  : lockedCalendario
+                    ? `text-ink-muted hover:text-ink ${itemHoverBg}`
+                    : `text-ink ${itemHoverBg}`
               }`}
             >
-              <Calendar className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-              <span className={isExpanded ? "truncate" : "hidden"}>
-                {calendarioMeta.label}
+              <span className="flex min-w-0 items-center gap-2.5">
+                <Calendar className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                <span className={isExpanded ? "truncate" : "hidden"}>
+                  {calendarioMeta.label}
+                </span>
               </span>
+              {isExpanded && lockedCalendario ? (
+                <span
+                  aria-hidden="true"
+                  className="bg-warning-soft text-warning-ink border-warning/30 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border"
+                >
+                  <Lock className="h-3 w-3" strokeWidth={2} />
+                </span>
+              ) : (
+                isExpanded &&
+                (moduleCounters.calendario ?? 0) > 0 && (
+                  <span className="bg-primary text-on-primary inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-1 font-mono text-[10px] font-extrabold tabular-nums">
+                    {moduleCounters.calendario! > 99
+                      ? "99+"
+                      : moduleCounters.calendario}
+                    <span className="sr-only"> pendientes</span>
+                  </span>
+                )
+              )}
             </Link>
           )}
 
@@ -613,6 +811,13 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
           {visibleProcessSections.map((section) => {
             const isOpen = openGroups[section.key];
             const active = isProcessActive(section.key);
+            const groupCounterSum = section.children.reduce((acc, child) => {
+              if (lockedMap.has(child.code)) return acc;
+              const c = moduleCounters[child.code] ?? 0;
+              return acc + (c > 0 ? c : 0);
+            }, 0);
+            const showGroupBadge =
+              groupCounterSum > 0 && (!isOpen || !isExpanded);
 
             return (
               <div key={section.key} className="flex flex-col">
@@ -621,7 +826,7 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
                   onClick={() => toggleGroup(section.key)}
                   aria-expanded={isOpen}
                   title={section.label}
-                  className={`flex h-9 cursor-pointer items-center rounded-lg text-left text-xs font-bold transition-colors ${
+                  className={`focus-visible:ring-primary relative flex h-9 cursor-pointer items-center rounded-lg text-left text-xs font-bold transition-colors focus-visible:ring-2 focus-visible:outline-none ${
                     isExpanded ? "gap-2.5 px-2.5" : "justify-center px-0"
                   } ${
                     active
@@ -639,6 +844,18 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
                   <span className={isExpanded ? "flex-1 truncate" : "hidden"}>
                     {section.label}
                   </span>
+                  {showGroupBadge && (
+                    <span
+                      className={`bg-primary text-on-primary inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-1 font-mono text-[10px] font-extrabold tabular-nums ${
+                        isExpanded
+                          ? ""
+                          : "border-surface-sunken absolute top-0.5 right-0.5 border"
+                      }`}
+                    >
+                      {groupCounterSum > 99 ? "99+" : groupCounterSum}
+                      <span className="sr-only"> pendientes</span>
+                    </span>
+                  )}
                   <ChevronDown
                     className={
                       isExpanded
@@ -654,11 +871,19 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
                   <div className="border-line animate-sc-in my-0.5 ml-4 flex flex-col gap-0.5 border-l pl-2.5">
                     {section.children.map((mod) => {
                       const modActive = isCurrent(mod.href);
+                      const lockedInfo = lockedMap.get(mod.code);
+                      const modCount = moduleCounters[mod.code] ?? 0;
                       return (
                         <Link
                           key={mod.code}
-                          href={mod.href}
-                          className={`flex h-7 items-center justify-between gap-2 rounded-md px-2 text-xs transition-colors ${
+                          href={lockedInfo?.href ?? mod.href}
+                          title={lockedInfo?.tooltip}
+                          aria-label={
+                            lockedInfo
+                              ? `${mod.label} — ${lockedInfo.tooltip}`
+                              : undefined
+                          }
+                          className={`focus-visible:ring-primary flex h-7 items-center justify-between gap-2 rounded-md px-2 text-xs transition-colors focus-visible:ring-2 focus-visible:outline-none ${
                             modActive
                               ? "bg-primary-soft text-primary-ink font-bold"
                               : `text-ink-muted hover:text-ink ${itemHoverBg}`
@@ -672,10 +897,24 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
                             />
                             <span className="truncate">{mod.label}</span>
                           </span>
-                          {mod.isPronto && (
-                            <span className="border-line bg-surface-raised text-ink-muted shrink-0 rounded-full border px-1.5 py-0.5 text-[9px] font-bold">
-                              Pronto
+                          {lockedInfo ? (
+                            <span
+                              aria-hidden="true"
+                              className="bg-warning-soft text-warning-ink border-warning/30 flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full border"
+                            >
+                              <Lock className="h-2.5 w-2.5" strokeWidth={2} />
                             </span>
+                          ) : modCount > 0 ? (
+                            <span className="bg-primary text-on-primary inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-1 font-mono text-[10px] font-extrabold tabular-nums">
+                              {modCount > 99 ? "99+" : modCount}
+                              <span className="sr-only"> pendientes</span>
+                            </span>
+                          ) : (
+                            mod.isPronto && (
+                              <span className="border-line bg-surface-raised text-ink-muted shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-bold">
+                                Pronto
+                              </span>
+                            )
                           )}
                         </Link>
                       );
@@ -694,27 +933,46 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
           {/* Raíz inferior: Reportes */}
           {hasReportes && (
             <Link
-              href={reportesMeta.href}
-              title={reportesMeta.label}
+              href={lockedReportes?.href ?? reportesMeta.href}
+              title={lockedReportes?.tooltip ?? reportesMeta.label}
+              aria-label={
+                lockedReportes
+                  ? `${reportesMeta.label} — ${lockedReportes.tooltip}`
+                  : undefined
+              }
               className={`flex h-9 items-center rounded-lg text-xs font-semibold transition-colors ${
-                isExpanded ? "gap-2.5 px-2.5" : "justify-center px-0"
+                isExpanded
+                  ? "justify-between gap-2.5 px-2.5"
+                  : "justify-center px-0"
               } ${
                 isCurrent(reportesMeta.href)
                   ? "bg-primary-soft text-primary-ink font-bold"
-                  : `text-ink ${itemHoverBg}`
+                  : lockedReportes
+                    ? `text-ink-muted hover:text-ink ${itemHoverBg}`
+                    : `text-ink ${itemHoverBg}`
               }`}
             >
-              <BarChart2
-                className={`h-4 w-4 shrink-0 ${
-                  isCurrent(reportesMeta.href)
-                    ? "text-primary-ink"
-                    : "text-ink-muted"
-                }`}
-                strokeWidth={1.75}
-              />
-              <span className={isExpanded ? "truncate" : "hidden"}>
-                {reportesMeta.label}
+              <span className="flex min-w-0 items-center gap-2.5">
+                <BarChart2
+                  className={`h-4 w-4 shrink-0 ${
+                    isCurrent(reportesMeta.href)
+                      ? "text-primary-ink"
+                      : "text-ink-muted"
+                  }`}
+                  strokeWidth={1.75}
+                />
+                <span className={isExpanded ? "truncate" : "hidden"}>
+                  {reportesMeta.label}
+                </span>
               </span>
+              {isExpanded && lockedReportes && (
+                <span
+                  aria-hidden="true"
+                  className="bg-warning-soft text-warning-ink border-warning/30 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border"
+                >
+                  <Lock className="h-3 w-3" strokeWidth={2} />
+                </span>
+              )}
             </Link>
           )}
 

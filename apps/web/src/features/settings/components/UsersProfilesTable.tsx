@@ -26,6 +26,10 @@ import type {
   CompanyProfile,
   TeamMember,
 } from "../types/settings.types";
+import {
+  ResponsiveTable,
+  type ResponsiveTableColumn,
+} from "@/components/ui/ResponsiveTable";
 import { EditMemberModal } from "./EditMemberModal";
 
 export interface UsersProfilesTableProps {
@@ -244,6 +248,337 @@ export function UsersProfilesTable({
     setConfirmDialog(null);
   };
 
+  const renderPersonaHeader = (member: TeamMember) => {
+    const initials = getInitials(member.fullName);
+    return (
+      <div className="flex items-center gap-3">
+        <div
+          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full font-mono text-xs font-bold select-none ${
+            member.isOwner
+              ? "bg-primary text-on-primary ring-primary/20 ring-2"
+              : "bg-surface-sunken text-ink border-line border"
+          }`}
+        >
+          {initials}
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-ink truncate text-sm font-bold">
+              {member.fullName}
+            </span>
+            {member.isOwner && (
+              <span className="bg-primary-soft text-primary-ink border-primary/20 rounded-md border px-1.5 py-0.5 text-[10px] font-bold">
+                Tú · Propietario de la cuenta
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const renderPersonaMeta = (member: TeamMember) => (
+    <div className="text-ink-muted flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[11px]">
+      {member.email && <span className="truncate">{member.email}</span>}
+      {member.corporateEmail &&
+        member.corporateEmail.toLowerCase() !== member.email.toLowerCase() && (
+          <>
+            {member.email && <span className="text-line-strong">·</span>}
+            <span className="truncate">
+              Corporativo: {member.corporateEmail}
+            </span>
+          </>
+        )}
+      {member.phone && (
+        <>
+          {member.email && <span className="text-line-strong">·</span>}
+          <span className="tabular-nums">{member.phone}</span>
+        </>
+      )}
+      {member.jobTitle && (
+        <>
+          <span className="text-line-strong">·</span>
+          <span className="font-sans">{member.jobTitle}</span>
+        </>
+      )}
+    </div>
+  );
+
+  const renderActions = (member: TeamMember) => {
+    const draft = rowDrafts[member.id];
+    const selectedPerfilId = draft?.perfilId ?? member.perfilId;
+    const selectedAccessLabel = draft?.accessLabel ?? member.accessLabel;
+    const isRowDirty = Boolean(
+      draft &&
+      (selectedPerfilId !== member.perfilId ||
+        selectedAccessLabel !== member.accessLabel),
+    );
+    const isSavingThisRow = savingRowId === member.id;
+
+    return (
+      <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+        {isRowDirty && (
+          <button
+            type="button"
+            disabled={isSavingThisRow}
+            onClick={() => void handleSaveInlineRow(member)}
+            className="bg-primary text-on-primary hover:bg-primary-hover animate-sc-in inline-flex min-h-[44px] cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold shadow-xs transition-colors disabled:opacity-50 min-[900px]:min-h-0"
+          >
+            <Check className="h-3.5 w-3.5" />
+            <span>{isSavingThisRow ? "Guardando..." : "Guardar"}</span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => setEditingMember(member)}
+          className="border-line bg-surface-sunken hover:bg-surface-raised hover:text-primary text-ink inline-flex min-h-[44px] cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors min-[900px]:min-h-0"
+          title="Editar datos de la persona"
+        >
+          <Edit2 className="h-3.5 w-3.5" />
+          <span>Editar</span>
+        </button>
+
+        {!member.isOwner && (
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() =>
+                setActiveMenuId(activeMenuId === member.id ? null : member.id)
+              }
+              className="border-line bg-surface-sunken hover:bg-surface-raised hover:text-primary text-ink-muted flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-lg border p-1.5 transition-colors min-[900px]:min-h-0 min-[900px]:min-w-0"
+              title="Más opciones"
+              aria-label="Más opciones"
+            >
+              <MoreHorizontal className="h-4 w-4" />
+            </button>
+
+            {activeMenuId === member.id && (
+              <div className="border-line bg-surface-raised animate-sc-in absolute top-full right-0 z-30 mt-1 w-52 rounded-xl border p-1.5 text-left text-xs shadow-xl">
+                {member.sourceType === "invitacion" && member.invitationId && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => handleViewInvitation(member)}
+                      className="hover:bg-surface-sunken text-ink flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold"
+                    >
+                      <Eye className="text-primary-ink h-3.5 w-3.5" />
+                      <span>Ver invitación</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleResendInvitation(member)}
+                      className="hover:bg-surface-sunken text-ink flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold"
+                    >
+                      <Send className="text-primary-ink h-3.5 w-3.5" />
+                      <span>Reenviar invitación</span>
+                    </button>
+                  </>
+                )}
+
+                {member.sourceType === "membresia" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveMenuId(null);
+                      setConfirmDialog({
+                        type: "suspend",
+                        member,
+                      });
+                    }}
+                    className="hover:bg-surface-sunken text-ink flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold"
+                  >
+                    <Power className="text-warning-ink h-3.5 w-3.5" />
+                    <span>
+                      {member.status === "suspended"
+                        ? "Reactivar acceso"
+                        : "Suspender acceso"}
+                    </span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveMenuId(null);
+                    setConfirmDialog({
+                      type: "unlink",
+                      member,
+                    });
+                  }}
+                  className="hover:bg-danger-soft text-danger-ink flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold"
+                >
+                  <UserMinus className="h-3.5 w-3.5" />
+                  <span>Quitar de la empresa</span>
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const columns: ResponsiveTableColumn<TeamMember>[] = [
+    {
+      key: "persona",
+      header: "PERSONA",
+      hideInMobileCard: true,
+      cell: (member) => (
+        <div className="flex items-center gap-3">
+          <div
+            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full font-mono text-xs font-bold select-none ${
+              member.isOwner
+                ? "bg-primary text-on-primary ring-primary/20 ring-2"
+                : "bg-surface-sunken text-ink border-line border"
+            }`}
+          >
+            {getInitials(member.fullName)}
+          </div>
+
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-ink truncate text-sm font-bold">
+                {member.fullName}
+              </span>
+              {member.isOwner && (
+                <span className="bg-primary-soft text-primary-ink border-primary/20 rounded-md border px-1.5 py-0.5 text-[10px] font-bold">
+                  Tú · Propietario de la cuenta
+                </span>
+              )}
+            </div>
+            {renderPersonaMeta(member)}
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: "perfil",
+      header: "PERFIL",
+      cellClassName: "whitespace-nowrap",
+      cell: (member) => {
+        const draft = rowDrafts[member.id];
+        const selectedPerfilId = draft?.perfilId ?? member.perfilId;
+        return member.isOwner ? (
+          <span className="bg-primary-soft text-primary-ink border-primary/20 inline-flex items-center rounded-lg border px-2.5 py-1.5 text-xs font-bold">
+            Administrador
+          </span>
+        ) : (
+          <select
+            aria-label={`Perfil de ${member.fullName}`}
+            value={selectedPerfilId}
+            onChange={(e) =>
+              handleDraftChange(member, "perfilId", e.target.value)
+            }
+            className="border-line bg-surface-sunken text-ink focus:border-primary focus:bg-surface-raised w-full cursor-pointer rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors outline-none min-[900px]:w-auto"
+          >
+            {profiles.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.nombre}
+              </option>
+            ))}
+          </select>
+        );
+      },
+    },
+    {
+      key: "acceso",
+      header: "ACCESO",
+      cellClassName: "whitespace-nowrap",
+      cell: (member) => {
+        const draft = rowDrafts[member.id];
+        const selectedAccessLabel = draft?.accessLabel ?? member.accessLabel;
+        return member.isOwner ? (
+          <div className="flex flex-col gap-0.5">
+            <span className="text-ink text-xs font-bold">Web y app</span>
+            <span className="text-ink-muted text-[10px]">
+              Google · Microsoft · WhatsApp
+            </span>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-1">
+            <select
+              aria-label={`Acceso de ${member.fullName}`}
+              value={selectedAccessLabel}
+              onChange={(e) =>
+                handleDraftChange(
+                  member,
+                  "accessLabel",
+                  e.target.value as AccessLabel,
+                )
+              }
+              className="border-line bg-surface-sunken text-ink focus:border-primary focus:bg-surface-raised w-full cursor-pointer rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors outline-none min-[900px]:w-auto"
+            >
+              <option value="Solo web">Solo web</option>
+              <option value="Solo app">Solo app</option>
+              <option value="Web y app">Web y app</option>
+            </select>
+
+            <span className="text-ink-muted text-[10px]">
+              {selectedAccessLabel === "Solo app"
+                ? "WhatsApp · PIN"
+                : "Google · Microsoft · WhatsApp"}
+            </span>
+          </div>
+        );
+      },
+    },
+    {
+      key: "estado",
+      header: "ESTADO",
+      headerClassName: "text-center",
+      cellClassName: "text-center whitespace-nowrap",
+      cell: (member) =>
+        member.status === "active" ? (
+          <span className="bg-success-soft text-success-ink border-success/30 rounded-pill inline-flex items-center gap-1.5 border px-2.5 py-0.5 text-xs font-bold">
+            <span className="bg-success h-1.5 w-1.5 rounded-full" />
+            <span>Activa</span>
+          </span>
+        ) : member.status === "pending" ? (
+          <div className="flex flex-col gap-0.5">
+            <span className="bg-warning-soft text-warning-ink border-warning/30 rounded-pill inline-flex w-fit items-center gap-1 border px-2.5 py-0.5 text-xs font-bold">
+              <span className="bg-warning h-1.5 w-1.5 rounded-full" />
+              <span>Pendiente</span>
+            </span>
+            <span className="text-ink-muted pl-1 text-[10px]">
+              Aún no ingresa
+            </span>
+          </div>
+        ) : (
+          <span className="bg-danger-soft/60 text-danger-ink border-danger/20 rounded-pill inline-flex items-center gap-1 border px-2.5 py-0.5 text-xs font-semibold">
+            <Ban className="h-3 w-3" />
+            <span>Suspendida</span>
+          </span>
+        ),
+    },
+    {
+      key: "2fa",
+      header: "2FA",
+      headerClassName: "text-center",
+      cellClassName: "text-center whitespace-nowrap",
+      cell: (member) =>
+        member.has2fa ? (
+          <span className="bg-success-soft text-success-ink border-success/30 rounded-pill inline-flex items-center gap-1.5 border px-2.5 py-0.5 text-xs font-bold">
+            <span className="bg-success h-1.5 w-1.5 rounded-full" />
+            <span>Activo</span>
+          </span>
+        ) : (
+          <span className="border-line text-ink-muted rounded-pill inline-flex items-center gap-1.5 border px-2.5 py-0.5 text-xs font-medium">
+            <span>Inactivo</span>
+          </span>
+        ),
+    },
+    {
+      key: "acciones",
+      header: "ACCIONES",
+      headerClassName: "text-center",
+      cellClassName: "relative text-center whitespace-nowrap",
+      cell: (member) => renderActions(member),
+    },
+  ];
+
   return (
     <div className="border-line bg-surface-raised flex flex-col gap-5 rounded-2xl border p-5 shadow-xs sm:p-6">
       {/* 1. Barra Superior de Acciones */}
@@ -365,364 +700,24 @@ export function UsersProfilesTable({
         </div>
       </div>
 
-      {/* 3. Tabla de Personas */}
-      <div className="border-line bg-surface-raised overflow-visible rounded-xl border">
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left text-xs">
-            <thead>
-              <tr className="border-line bg-surface-sunken/60 text-ink-muted border-b font-mono text-[11px] font-bold tracking-wider uppercase">
-                <th scope="col" className="px-4 py-3">
-                  PERSONA
-                </th>
-                <th scope="col" className="py-3 pr-20 pl-4 text-center">
-                  PERFIL
-                </th>
-                <th scope="col" className="px-4 py-3 text-center">
-                  ACCESO
-                </th>
-                <th scope="col" className="px-4 py-3 text-center">
-                  ESTADO
-                </th>
-                <th scope="col" className="px-4 py-3 text-center">
-                  2FA
-                </th>
-                <th scope="col" className="px-4 py-3 text-center">
-                  ACCIONES
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-line divide-y">
-              {filteredMembers.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="p-8 text-center">
-                    <div className="flex flex-col items-center gap-2">
-                      <p className="text-ink font-semibold">
-                        No se encontraron personas en este filtro
-                      </p>
-                      <p className="text-ink-muted text-xs">
-                        Prueba con otro término de búsqueda o agrega a una nueva
-                        persona.
-                      </p>
-                    </div>
-                  </td>
-                </tr>
-              ) : (
-                filteredMembers.map((member) => {
-                  const initials = getInitials(member.fullName);
-                  const draft = rowDrafts[member.id];
-                  const selectedPerfilId = draft?.perfilId ?? member.perfilId;
-                  const selectedAccessLabel =
-                    draft?.accessLabel ?? member.accessLabel;
-                  const isRowDirty = Boolean(
-                    draft &&
-                    (selectedPerfilId !== member.perfilId ||
-                      selectedAccessLabel !== member.accessLabel),
-                  );
-                  const isSavingThisRow = savingRowId === member.id;
-
-                  return (
-                    <tr
-                      key={member.id}
-                      className="hover:bg-surface-sunken/40 transition-colors"
-                    >
-                      {/* 1. PERSONA */}
-                      <td className="px-4 py-3.5">
-                        <div className="flex items-center gap-3">
-                          <div
-                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full font-mono text-xs font-bold select-none ${
-                              member.isOwner
-                                ? "bg-primary text-on-primary ring-primary/20 ring-2"
-                                : "bg-surface-sunken text-ink border-line border"
-                            }`}
-                          >
-                            {initials}
-                          </div>
-
-                          <div className="flex min-w-0 flex-col gap-0.5">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="text-ink truncate text-sm font-bold">
-                                {member.fullName}
-                              </span>
-                              {member.isOwner && (
-                                <span className="bg-primary-soft text-primary-ink border-primary/20 rounded-md border px-1.5 py-0.5 text-[10px] font-bold">
-                                  Tú · Propietario de la cuenta
-                                </span>
-                              )}
-                            </div>
-
-                            <div className="text-ink-muted flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[11px]">
-                              {member.email && (
-                                <span className="truncate">{member.email}</span>
-                              )}
-                              {member.corporateEmail &&
-                                member.corporateEmail.toLowerCase() !==
-                                  member.email.toLowerCase() && (
-                                  <>
-                                    {member.email && (
-                                      <span className="text-line-strong">
-                                        ·
-                                      </span>
-                                    )}
-                                    <span className="truncate">
-                                      Corporativo: {member.corporateEmail}
-                                    </span>
-                                  </>
-                                )}
-                              {member.phone && (
-                                <>
-                                  {member.email && (
-                                    <span className="text-line-strong">·</span>
-                                  )}
-                                  <span className="tabular-nums">
-                                    {member.phone}
-                                  </span>
-                                </>
-                              )}
-                              {member.jobTitle && (
-                                <>
-                                  <span className="text-line-strong">·</span>
-                                  <span className="font-sans">
-                                    {member.jobTitle}
-                                  </span>
-                                </>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      </td>
-
-                      {/* 2. PERFIL (Combobox individual) */}
-                      <td className="px-4 py-3.5 whitespace-nowrap">
-                        {member.isOwner ? (
-                          <span className="bg-primary-soft text-primary-ink border-primary/20 inline-flex items-center rounded-lg border px-2.5 py-1.5 text-xs font-bold">
-                            Administrador
-                          </span>
-                        ) : (
-                          <select
-                            aria-label={`Perfil de ${member.fullName}`}
-                            value={selectedPerfilId}
-                            onChange={(e) =>
-                              handleDraftChange(
-                                member,
-                                "perfilId",
-                                e.target.value,
-                              )
-                            }
-                            className="border-line bg-surface-sunken text-ink focus:border-primary focus:bg-surface-raised cursor-pointer rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors outline-none"
-                          >
-                            {profiles.map((p) => (
-                              <option key={p.id} value={p.id}>
-                                {p.nombre}
-                              </option>
-                            ))}
-                          </select>
-                        )}
-                      </td>
-
-                      {/* 3. ACCESO (Combobox individual) */}
-                      <td className="px-4 py-3.5 whitespace-nowrap">
-                        {member.isOwner ? (
-                          <div className="flex flex-col gap-0.5">
-                            <span className="text-ink text-xs font-bold">
-                              Web y app
-                            </span>
-                            <span className="text-ink-muted text-[10px]">
-                              Google · Microsoft · WhatsApp
-                            </span>
-                          </div>
-                        ) : (
-                          <div className="flex flex-col gap-1">
-                            <select
-                              aria-label={`Acceso de ${member.fullName}`}
-                              value={selectedAccessLabel}
-                              onChange={(e) =>
-                                handleDraftChange(
-                                  member,
-                                  "accessLabel",
-                                  e.target.value as AccessLabel,
-                                )
-                              }
-                              className="border-line bg-surface-sunken text-ink focus:border-primary focus:bg-surface-raised cursor-pointer rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors outline-none"
-                            >
-                              <option value="Solo web">Solo web</option>
-                              <option value="Solo app">Solo app</option>
-                              <option value="Web y app">Web y app</option>
-                            </select>
-
-                            <span className="text-ink-muted text-[10px]">
-                              {selectedAccessLabel === "Solo app"
-                                ? "WhatsApp · PIN"
-                                : "Google · Microsoft · WhatsApp"}
-                            </span>
-                          </div>
-                        )}
-                      </td>
-
-                      {/* 4. ESTADO */}
-                      <td className="px-4 py-3.5 text-center whitespace-nowrap">
-                        {member.status === "active" ? (
-                          <span className="bg-success-soft text-success-ink border-success/30 rounded-pill inline-flex items-center gap-1.5 border px-2.5 py-0.5 text-xs font-bold">
-                            <span className="bg-success h-1.5 w-1.5 rounded-full" />
-                            <span>Activa</span>
-                          </span>
-                        ) : member.status === "pending" ? (
-                          <div className="flex flex-col gap-0.5">
-                            <span className="bg-warning-soft text-warning-ink border-warning/30 rounded-pill inline-flex w-fit items-center gap-1 border px-2.5 py-0.5 text-xs font-bold">
-                              <span className="bg-warning h-1.5 w-1.5 rounded-full" />
-                              <span>Pendiente</span>
-                            </span>
-                            <span className="text-ink-muted pl-1 text-[10px]">
-                              Aún no ingresa
-                            </span>
-                          </div>
-                        ) : (
-                          <span className="bg-danger-soft/60 text-danger-ink border-danger/20 rounded-pill inline-flex items-center gap-1 border px-2.5 py-0.5 text-xs font-semibold">
-                            <Ban className="h-3 w-3" />
-                            <span>Suspendida</span>
-                          </span>
-                        )}
-                      </td>
-
-                      {/* 4.5. 2FA */}
-                      <td className="px-4 py-3.5 text-center whitespace-nowrap">
-                        {member.has2fa ? (
-                          <span className="bg-success-soft text-success-ink border-success/30 rounded-pill inline-flex items-center gap-1.5 border px-2.5 py-0.5 text-xs font-bold">
-                            <span className="bg-success h-1.5 w-1.5 rounded-full" />
-                            <span>Activo</span>
-                          </span>
-                        ) : (
-                          <span className="border-line text-ink-muted rounded-pill inline-flex items-center gap-1.5 border px-2.5 py-0.5 text-xs font-medium">
-                            <span>Inactivo</span>
-                          </span>
-                        )}
-                      </td>
-
-                      {/* 5. ACCIONES (Guardar dinámico, Editar, ...) */}
-                      <td className="relative px-4 py-3.5 text-center whitespace-nowrap">
-                        <div className="inline-flex items-center justify-end gap-1.5">
-                          {/* Botón Guardar: oculto por defecto, solo visible cuando hay cambio en Perfil o Acceso */}
-                          {isRowDirty && (
-                            <button
-                              type="button"
-                              disabled={isSavingThisRow}
-                              onClick={() => void handleSaveInlineRow(member)}
-                              className="bg-primary text-on-primary hover:bg-primary-hover animate-sc-in inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold shadow-xs transition-colors disabled:opacity-50"
-                            >
-                              <Check className="h-3.5 w-3.5" />
-                              <span>
-                                {isSavingThisRow ? "Guardando..." : "Guardar"}
-                              </span>
-                            </button>
-                          )}
-
-                          {/* Botón Editar */}
-                          <button
-                            type="button"
-                            onClick={() => setEditingMember(member)}
-                            className="border-line bg-surface-sunken hover:bg-surface-raised hover:text-primary text-ink inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors"
-                            title="Editar datos de la persona"
-                          >
-                            <Edit2 className="h-3.5 w-3.5" />
-                            <span>Editar</span>
-                          </button>
-
-                          {/* Menú contextual ... */}
-                          {!member.isOwner && (
-                            <div className="relative">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setActiveMenuId(
-                                    activeMenuId === member.id
-                                      ? null
-                                      : member.id,
-                                  )
-                                }
-                                className="border-line bg-surface-sunken hover:bg-surface-raised hover:text-primary text-ink-muted cursor-pointer rounded-lg border p-1.5 transition-colors"
-                                title="Más opciones"
-                                aria-label="Más opciones"
-                              >
-                                <MoreHorizontal className="h-4 w-4" />
-                              </button>
-
-                              {activeMenuId === member.id && (
-                                <div className="border-line bg-surface-raised animate-sc-in absolute top-full right-0 z-30 mt-1 w-52 rounded-xl border p-1.5 text-left text-xs shadow-xl">
-                                  {member.sourceType === "invitacion" &&
-                                    member.invitationId && (
-                                      <>
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            handleViewInvitation(member)
-                                          }
-                                          className="hover:bg-surface-sunken text-ink flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold"
-                                        >
-                                          <Eye className="text-primary-ink h-3.5 w-3.5" />
-                                          <span>Ver invitación</span>
-                                        </button>
-
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            void handleResendInvitation(member)
-                                          }
-                                          className="hover:bg-surface-sunken text-ink flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold"
-                                        >
-                                          <Send className="text-primary-ink h-3.5 w-3.5" />
-                                          <span>Reenviar invitación</span>
-                                        </button>
-                                      </>
-                                    )}
-
-                                  {member.sourceType === "membresia" && (
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setActiveMenuId(null);
-                                        setConfirmDialog({
-                                          type: "suspend",
-                                          member,
-                                        });
-                                      }}
-                                      className="hover:bg-surface-sunken text-ink flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold"
-                                    >
-                                      <Power className="text-warning-ink h-3.5 w-3.5" />
-                                      <span>
-                                        {member.status === "suspended"
-                                          ? "Reactivar acceso"
-                                          : "Suspender acceso"}
-                                      </span>
-                                    </button>
-                                  )}
-
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setActiveMenuId(null);
-                                      setConfirmDialog({
-                                        type: "unlink",
-                                        member,
-                                      });
-                                    }}
-                                    className="hover:bg-danger-soft text-danger-ink flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold"
-                                  >
-                                    <UserMinus className="h-3.5 w-3.5" />
-                                    <span>Quitar de la empresa</span>
-                                  </button>
-                                </div>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      {/* 3. Tabla / Tarjetas Responsivas de Personas */}
+      <ResponsiveTable
+        columns={columns}
+        rows={filteredMembers}
+        getRowKey={(member) => member.id}
+        cardTitle={(member) => renderPersonaHeader(member)}
+        cardSubtitle={(member) => renderPersonaMeta(member)}
+        emptyState={
+          <div className="flex flex-col items-center gap-2">
+            <p className="text-ink font-semibold">
+              No se encontraron personas en este filtro
+            </p>
+            <p className="text-ink-muted text-xs">
+              Prueba con otro término de búsqueda o agrega a una nueva persona.
+            </p>
+          </div>
+        }
+      />
 
       {/* 4. Leyenda Inferior de Seguridad */}
       <div className="border-line text-ink-muted flex items-start gap-2 border-t pt-3 text-[11px] leading-relaxed sm:text-xs">

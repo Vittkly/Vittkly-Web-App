@@ -10,8 +10,9 @@ import Link from "next/link";
 import {
   Bell,
   HelpCircle,
+  Lightbulb,
+  Search,
   Settings,
-  ShieldCheck,
   X,
   ExternalLink,
 } from "lucide-react";
@@ -22,6 +23,7 @@ const emptySubscribe = () => () => {};
 export interface DashboardHeaderProps {
   title?: string;
   subtitle?: string;
+  breadcrumb?: string;
   userName?: string;
   userRole?: string;
   moduleCode?: string;
@@ -33,6 +35,7 @@ export interface DashboardHeaderProps {
 export function DashboardHeader({
   title = "Inicio",
   subtitle = "Resumen del negocio: ventas, servicios, distritos y cobros",
+  breadcrumb,
   userName = "Andree",
   userRole = "Administrador",
   notificationCount = 0,
@@ -114,31 +117,83 @@ export function DashboardHeader({
     dateFormatted = `${capitalizedWeekday}, ${day} de ${month.toLowerCase()}`;
   }
 
+  const breadcrumbParts = breadcrumb
+    ? breadcrumb
+        .split("›")
+        .map((part) => part.trim())
+        .filter(Boolean)
+    : [];
+
   return (
     <>
-      <header className="page-head border-line bg-surface-raised flex flex-wrap items-end justify-between gap-4 border-b px-6 py-4 transition-colors">
-        {/* Lado Izquierdo: Título y Subtítulo Limpios (Sin badges de depuración ni códigos) */}
-        <div className="flex min-w-0 flex-col gap-1">
-          <h1 className="text-ink font-sans text-2xl font-bold tracking-tight">
+      <header className="page-head border-line bg-surface-raised flex flex-nowrap items-center justify-between gap-3 border-b px-4 py-3 transition-colors min-[900px]:flex-wrap min-[900px]:gap-4 min-[900px]:px-6 min-[900px]:py-4">
+        {/* Lado Izquierdo: Breadcrumb opcional, Título y Subtítulo Limpios */}
+        <div className="flex min-w-0 flex-1 flex-col gap-1 min-[900px]:flex-initial">
+          {breadcrumbParts.length > 0 && (
+            <nav aria-label="Breadcrumb">
+              <ol className="text-ink-muted flex flex-wrap items-center gap-1.5 text-[11px] font-semibold tracking-wide">
+                {breadcrumbParts.map((part, idx) => {
+                  const isLast = idx === breadcrumbParts.length - 1;
+                  return (
+                    <React.Fragment key={`${part}-${idx}`}>
+                      {idx > 0 && <li aria-hidden="true">›</li>}
+                      <li aria-current={isLast ? "page" : undefined}>{part}</li>
+                    </React.Fragment>
+                  );
+                })}
+              </ol>
+            </nav>
+          )}
+          <h1 className="text-ink font-sans text-xl font-bold tracking-tight min-[900px]:text-2xl">
             {title}
           </h1>
-          <p className="text-ink-muted max-w-xl text-xs leading-relaxed sm:text-sm">
+          <p className="text-ink-muted hidden max-w-xl text-xs leading-relaxed min-[900px]:block sm:text-sm">
             {subtitle}
           </p>
         </div>
 
-        {/* Lado Derecho: Saludo, Fecha y Grupo de Íconos Circulares Discretos */}
-        <div className="ml-auto flex items-center gap-3">
+        {/* Centro: Barra de búsqueda visual (sin acción todavía) */}
+        <div className="hidden flex-1 justify-center min-[900px]:flex">
+          <button
+            type="button"
+            disabled
+            aria-label="Buscar"
+            title="Búsqueda global (próximamente)"
+            className="border-line bg-surface-sunken text-ink-muted flex h-9 w-full max-w-xs cursor-default items-center justify-between gap-3 rounded-xl border px-3 text-xs transition-colors"
+          >
+            <span className="flex items-center gap-2">
+              <Search className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+              <span>Buscar...</span>
+            </span>
+            <kbd className="border-line bg-surface-raised text-ink-muted rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-semibold">
+              Ctrl K
+            </kbd>
+          </button>
+        </div>
+
+        {/* Lado Derecho: Saludo, Fecha y Grupo de Íconos */}
+        <div className="ml-auto flex shrink-0 items-center gap-3">
           {/* Bloque de texto alineado a la derecha */}
-          <div className="mr-1 hidden flex-col items-end leading-tight md:flex">
+          <div className="mr-1 hidden flex-col items-end leading-tight min-[900px]:flex">
             <b className="text-ink text-xs font-bold">{greetingText}</b>
             <span className="text-ink-muted text-[11px] font-semibold whitespace-nowrap">
               {dateFormatted}
             </span>
           </div>
 
-          {/* Grupo de íconos circulares discretos en border border-line bg-surface-raised */}
-          <div className="flex items-center gap-2">
+          {/* Grupo de íconos */}
+          <div className="flex flex-nowrap items-center gap-2">
+            {/* 0. Botón visual Buscar en móvil (< 900px) */}
+            <button
+              type="button"
+              disabled
+              aria-label="Buscar"
+              title="Búsqueda global (próximamente)"
+              className="border-line bg-surface-raised text-ink-muted flex h-11 w-11 shrink-0 cursor-default items-center justify-center rounded-xl border shadow-2xs transition-colors min-[900px]:hidden"
+            >
+              <Search className="h-4 w-4" strokeWidth={1.75} />
+            </button>
+
             {/* 1. Ícono de ayuda "?" */}
             <button
               ref={helpButtonRef}
@@ -147,7 +202,7 @@ export function DashboardHeader({
                 setShowAvisosPop(false);
                 setShowHelpModal(true);
               }}
-              className="border-line bg-surface-raised text-ink hover:border-primary hover:bg-primary-soft hover:text-primary-ink relative flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border text-sm font-extrabold shadow-2xs transition-colors"
+              className="border-line bg-surface-raised text-ink hover:border-primary hover:bg-primary-soft hover:text-primary-ink relative flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border text-sm font-extrabold shadow-2xs transition-colors min-[900px]:h-9 min-[900px]:w-9 min-[900px]:rounded-full"
               title="Centro de ayuda"
               aria-label="Centro de ayuda"
             >
@@ -155,13 +210,13 @@ export function DashboardHeader({
             </button>
 
             {/* 2. Ícono de campana con contador real */}
-            <div ref={avisosRef} className="relative">
+            <div ref={avisosRef} className="relative shrink-0">
               <button
                 ref={bellButtonRef}
                 type="button"
                 onClick={() => setShowAvisosPop((prev) => !prev)}
                 aria-expanded={showAvisosPop}
-                className="border-line bg-surface-raised text-ink hover:border-primary hover:bg-primary-soft hover:text-primary-ink relative flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border shadow-2xs transition-colors"
+                className="border-line bg-surface-raised text-ink hover:border-primary hover:bg-primary-soft hover:text-primary-ink relative flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border shadow-2xs transition-colors min-[900px]:h-9 min-[900px]:w-9 min-[900px]:rounded-full"
                 title="Avisos y notificaciones"
                 aria-label={
                   safeCount > 0 ? `Avisos: ${safeCount} por atender` : "Avisos"
@@ -236,24 +291,26 @@ export function DashboardHeader({
               )}
             </div>
 
-            {/* 3. Ícono de perfil / accesos de usuario */}
+            {/* 3. Ícono de Comunidad (foco) */}
             <Link
-              href="/accesos"
-              className="border-line bg-surface-raised text-ink hover:border-primary hover:bg-primary-soft hover:text-primary-ink relative flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border shadow-2xs transition-colors"
-              title={`Perfil: ${userRole}`}
-              aria-label="Accesos y perfil de usuario"
+              href="/dashboard/comunidad"
+              className="border-line bg-surface-raised text-ink hover:border-primary hover:bg-primary-soft hover:text-primary-ink relative hidden h-9 w-9 cursor-pointer items-center justify-center rounded-full border shadow-2xs transition-colors min-[900px]:flex"
+              title="Comunidad"
+              aria-label="Comunidad"
             >
-              <ShieldCheck className="h-4 w-4" />
+              <Lightbulb className="h-4 w-4" />
             </Link>
 
             {/* 4. Selector de tema claro / oscuro */}
-            <ThemeToggle className="hover:border-primary! hover:bg-primary-soft! h-9! w-9! shadow-2xs" />
+            <div className="hidden min-[900px]:inline-flex">
+              <ThemeToggle className="hover:border-primary! hover:bg-primary-soft! h-9! w-9! shadow-2xs" />
+            </div>
 
             {/* 5. Ícono de engranaje (configuraciones — solo dueño/admin en escritorio) */}
             {canAccessConfig && (
               <Link
                 href="/dashboard/configuraciones"
-                className="border-line bg-surface-raised text-ink hover:border-primary hover:bg-primary-soft hover:text-primary-ink hidden h-9 w-9 cursor-pointer items-center justify-center rounded-full border shadow-2xs transition-colors lg:inline-flex"
+                className="border-line bg-surface-raised text-ink hover:border-primary hover:bg-primary-soft hover:text-primary-ink hidden h-9 w-9 cursor-pointer items-center justify-center rounded-full border shadow-2xs transition-colors min-[900px]:inline-flex"
                 title="Configuraciones"
                 aria-label="Configuraciones"
               >

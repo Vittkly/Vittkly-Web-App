@@ -2,7 +2,6 @@ import "server-only";
 import { cache } from "react";
 import {
   CANONICAL_MODULE_CODES,
-  getPlanModuleCodes,
   maskDocumentForDisplay,
   maskEmailAddress,
   maskPersonName,
@@ -958,10 +957,9 @@ export const getUsersProfilesBundle = cache(
 
     const currentUserId = currentUser?.id ?? "";
 
-    // 0. Resolver plan activo de la empresa y módulos disponibles según plan_modulos
-    let activePlanCode: PlanCode = "empresa";
-    let allowedPlanModules: CanonicalModuleCode[] =
-      getPlanModuleCodes("empresa");
+    // 0. Resolver plan activo de la empresa y módulos disponibles según suscripción y plan_modulos (fail-closed)
+    let activePlanCode: PlanCode = "inicia";
+    let allowedPlanModules: CanonicalModuleCode[] = [];
 
     const { data: empresaRow } = await supabase
       .from("empresas")
@@ -976,40 +974,66 @@ export const getUsersProfilesBundle = cache(
       null;
 
     if (empresaRow?.cuenta_id) {
-      const { data: subRow } = await supabase
+      const { data: subRow, error: subError } = await supabase
         .from("suscripciones")
-        .select("plan_id, planes(codigo)")
+        .select("plan_id, estado, prueba_hasta, planes(codigo)")
         .eq("cuenta_id", empresaRow.cuenta_id)
         .order("creado_en", { ascending: false })
         .limit(1)
         .maybeSingle();
 
-      const planRel = subRow?.planes as
-        { codigo?: string | null } | null | undefined;
-      const rawPlanCode = (planRel?.codigo ?? "").trim().toLowerCase();
-      if (
-        rawPlanCode === "inicia" ||
-        rawPlanCode === "crece" ||
-        rawPlanCode === "empresa"
-      ) {
-        activePlanCode = rawPlanCode;
+      if (subError) {
+        console.error(
+          "[Vittkly UsersProfiles] Error obteniendo suscripción:",
+          subError,
+        );
+        throw new Error("No se pudo verificar la suscripción de la empresa.");
       }
 
-      if (subRow?.plan_id) {
-        const { data: planModRows } = await supabase
-          .from("plan_modulos")
-          .select("modulo_codigo")
-          .eq("plan_id", subRow.plan_id);
+      if (subRow) {
+        const planRel = subRow.planes as
+          { codigo?: string | null } | null | undefined;
+        const rawPlanCode = (planRel?.codigo ?? "").trim().toLowerCase();
+        if (
+          rawPlanCode === "inicia" ||
+          rawPlanCode === "crece" ||
+          rawPlanCode === "empresa"
+        ) {
+          activePlanCode = rawPlanCode;
+        }
 
-        const normalizedFromDb = normalizeModuleCodesToCanonical(
-          (planModRows ?? []).map((r) => r.modulo_codigo),
-        );
-        allowedPlanModules =
-          normalizedFromDb.length > 0
-            ? normalizedFromDb
-            : getPlanModuleCodes(activePlanCode);
-      } else {
-        allowedPlanModules = getPlanModuleCodes(activePlanCode);
+        const normalizedEstado = (subRow.estado ?? "").trim().toLowerCase();
+        const pruebaHastaMs = subRow.prueba_hasta
+          ? new Date(subRow.prueba_hasta).getTime()
+          : Number.NaN;
+        const isActiveTrial =
+          normalizedEstado === "prueba" &&
+          Boolean(subRow.prueba_hasta) &&
+          Number.isFinite(pruebaHastaMs) &&
+          pruebaHastaMs > Date.now();
+        const isSuspendedOrCanceled =
+          normalizedEstado === "suspendida" || normalizedEstado === "cancelada";
+
+        if (isActiveTrial) {
+          allowedPlanModules = [...CANONICAL_MODULE_CODES];
+        } else if (!isSuspendedOrCanceled && subRow.plan_id) {
+          const { data: planModRows, error: planModError } = await supabase
+            .from("plan_modulos")
+            .select("modulo_codigo")
+            .eq("plan_id", subRow.plan_id);
+
+          if (planModError) {
+            console.error(
+              "[Vittkly UsersProfiles] Error obteniendo plan_modulos:",
+              planModError,
+            );
+            throw new Error("No se pudieron verificar los módulos del plan.");
+          }
+
+          allowedPlanModules = normalizeModuleCodesToCanonical(
+            (planModRows ?? []).map((r) => r.modulo_codigo),
+          );
+        }
       }
     }
 

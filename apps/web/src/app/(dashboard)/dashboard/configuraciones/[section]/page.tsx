@@ -5,8 +5,10 @@ import { SecuritySettingsCard } from "@/features/auth/components/SecuritySetting
 import {
   CompanySettingsForm,
   getCompanySettingsBundle,
+  getPlanSubscriptionBundle,
   getUsersProfilesBundle,
   parseUsersProfilesTab,
+  PlanSubscriptionView,
   UsersProfilesView,
   SettingsPlaceholderCanvas,
   SETTINGS_SUBMODULES,
@@ -56,7 +58,16 @@ export default async function SettingsSectionPage({
     );
   }
 
-  // 3. MÓDULO ACTIVO: Seguridad (2FA y cierre de sesiones)
+  // 3. MÓDULO ACTIVO: Mi plan y consumo (CFG-PLN)
+  if (sectionSlug === "plan" || sectionSlug === "mi-plan") {
+    const planBundle = await getPlanSubscriptionBundle(active.id);
+    if (!planBundle) redirect("/accesos");
+    return (
+      <PlanSubscriptionView bundle={planBundle} companyName={active.name} />
+    );
+  }
+
+  // 4. MÓDULO ACTIVO: Seguridad (2FA y cierre de sesiones)
   if (sectionSlug === "seguridad") {
     return (
       <div className="flex flex-1 flex-col gap-6 p-5 sm:p-7">
@@ -71,7 +82,7 @@ export default async function SettingsSectionPage({
     );
   }
 
-  // 2. RESTO DE MÓDULOS: Cascarones limpios "Próximamente disponible"
+  // 5. RESTO DE MÓDULOS: Cascarones limpios "Próximamente disponible"
   const submodule: SettingsSubmodule = SETTINGS_SUBMODULES.find(
     (s) => s.slug === sectionSlug,
   ) || {

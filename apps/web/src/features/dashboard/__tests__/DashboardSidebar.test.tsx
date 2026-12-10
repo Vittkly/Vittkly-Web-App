@@ -12,6 +12,19 @@ vi.mock("@/features/auth/actions/auth.actions", () => ({
   logoutAction: vi.fn(),
 }));
 
+const mockSaveMenuPreferencesAction = vi.fn(() =>
+  Promise.resolve({ ok: true }),
+);
+
+vi.mock("@/features/dashboard/actions/menu-preferences.actions", () => ({
+  saveMenuPreferencesAction: (input: unknown) =>
+    (
+      mockSaveMenuPreferencesAction as (
+        arg: unknown,
+      ) => Promise<{ ok: boolean }>
+    )(input),
+}));
+
 vi.mock("@/features/tenants/actions/tenants.actions", () => ({
   selectOrganizationAction: vi.fn(),
 }));
@@ -21,6 +34,7 @@ import { DashboardSidebar } from "../components/DashboardSidebar";
 describe("DashboardSidebar", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.localStorage.clear();
     mockUsePathname.mockReturnValue("/dashboard/trabajos");
   });
 
@@ -37,9 +51,13 @@ describe("DashboardSidebar", () => {
     });
     expect(aside.className).toContain("bg-surface-sunken");
     expect(aside.className).toContain("w-[240px]");
+    expect(aside.className).toContain("min-[900px]:flex");
+    expect(aside.className).not.toContain("lg:flex");
 
     const spacer = container.querySelector('[aria-hidden="true"]');
     expect(spacer?.className).toContain("w-[240px]");
+    expect(spacer?.className).toContain("min-[900px]:block");
+    expect(spacer?.className).not.toContain("lg:block");
   });
 
   it("auto-abre el proceso activo para el pathname actual y se adapta al navegar", () => {
@@ -174,5 +192,221 @@ describe("DashboardSidebar", () => {
     expect(configLink.querySelector("svg")?.getAttribute("class")).toContain(
       "text-primary-ink",
     );
+  });
+
+  it("muestra módulos bloqueados por plan con ícono candado, tooltip 'Disponible desde el plan ...' y enlace navegable, ocultando los restringidos por perfil", () => {
+    render(
+      <DashboardSidebar
+        allowedModules={["dashboard", "trabajos"]}
+        planLockedModules={[
+          {
+            codigo: "post_venta",
+            nombre: "Post venta",
+            grupo: "operacion",
+            minPlan: "crece",
+            requiredPlan: "Crece",
+            tooltip: "Disponible desde el plan Crece",
+            description: "Post venta",
+            href: "/dashboard/postventa",
+          },
+          {
+            codigo: "marketing",
+            nombre: "Marketing",
+            grupo: "crecimiento",
+            minPlan: "empresa",
+            requiredPlan: "Empresa",
+            tooltip: "Disponible desde el plan Empresa",
+            description: "Marketing",
+            href: "/dashboard/marketing",
+          },
+        ]}
+        canAccessConfig={false}
+      />,
+    );
+
+    // Operación ya está abierto porque pathname=/dashboard/trabajos
+    const postVentaLink = screen.getByRole("link", {
+      name: /Post venta.*Disponible desde el plan Crece/i,
+    });
+    expect(postVentaLink).toHaveAttribute("href", "/dashboard/postventa");
+    expect(postVentaLink).toHaveAttribute(
+      "title",
+      "Disponible desde el plan Crece",
+    );
+    expect(postVentaLink.querySelectorAll("svg").length).toBeGreaterThanOrEqual(
+      2,
+    );
+
+    // Abrir grupo Crecimiento para ver Marketing (bloqueado por plan Empresa)
+    const crecimientoBtn = screen.getByRole("button", { name: /Crecimiento/i });
+    fireEvent.click(crecimientoBtn);
+
+    const marketingLink = screen.getByRole("link", {
+      name: /Marketing.*Disponible desde el plan Empresa/i,
+    });
+    expect(marketingLink).toHaveAttribute("href", "/dashboard/marketing");
+    expect(marketingLink).toHaveAttribute(
+      "title",
+      "Disponible desde el plan Empresa",
+    );
+
+    // Módulos restringidos por perfil (no en allowedModules ni en planLockedModules) permanecen ocultos
+    expect(screen.queryByText("Inventario")).not.toBeInTheDocument();
+    expect(screen.queryByText("Cobranzas")).not.toBeInTheDocument();
+  });
+
+  it("muestra módulos bloqueados en rail colapsado y grupos con solo módulos bloqueados", () => {
+    render(
+      <DashboardSidebar
+        allowedModules={["dashboard"]}
+        planLockedModules={[
+          {
+            codigo: "reportes",
+            nombre: "Reportes",
+            grupo: "reportes",
+            minPlan: "crece",
+            requiredPlan: "Crece",
+            tooltip: "Disponible desde el plan Crece",
+            description: "Reportes",
+            href: "/dashboard/reportes",
+          },
+          {
+            codigo: "marketing",
+            nombre: "Marketing",
+            grupo: "crecimiento",
+            minPlan: "empresa",
+            requiredPlan: "Empresa",
+            tooltip: "Disponible desde el plan Empresa",
+            description: "Marketing",
+            href: "/dashboard/marketing",
+          },
+        ]}
+        canAccessConfig={false}
+      />,
+    );
+
+    // El grupo Crecimiento tiene solo un módulo bloqueado por plan y debe mostrarse
+    const crecimientoBtn = screen.getByRole("button", { name: /Crecimiento/i });
+    expect(crecimientoBtn).toBeInTheDocument();
+    fireEvent.click(crecimientoBtn);
+    expect(
+      screen.getByRole("link", {
+        name: /Marketing.*Disponible desde el plan Empresa/i,
+      }),
+    ).toHaveAttribute("href", "/dashboard/marketing");
+
+    // Colapsar la barra lateral
+    const collapseBtn = screen.getByRole("button", {
+      name: /Contraer menú/i,
+    });
+    fireEvent.click(collapseBtn);
+
+    // En el rail colapsado, el módulo raíz bloqueado (Reportes) y el grupo Crecimiento siguen visibles
+    const collapsedReportesLink = screen.getByRole("link", {
+      name: /Reportes.*Disponible desde el plan Crece/i,
+    });
+    expect(collapsedReportesLink).toHaveAttribute(
+      "href",
+      "/dashboard/reportes",
+    );
+    expect(collapsedReportesLink).toHaveAttribute(
+      "title",
+      "Disponible desde el plan Crece",
+    );
+    expect(
+      screen.getByRole("button", { name: /Crecimiento/i }),
+    ).toBeInTheDocument();
+  });
+
+  it("muestra contadores en ítems y suma agregada en grupo colapsado o riel colapsado", () => {
+    render(
+      <DashboardSidebar
+        allowedModules={["dashboard", "trabajos", "cobranzas", "liquidaciones"]}
+        moduleCounters={{ trabajos: 5, cobranzas: 6, liquidaciones: 4 }}
+        canAccessConfig={false}
+      />,
+    );
+
+    // Operación está abierto (pathname=/dashboard/trabajos): muestra 5 en Trabajos y NO muestra suma en header
+    const trabajosLink = screen.getByRole("link", { name: /Trabajos/i });
+    expect(trabajosLink).toHaveTextContent("5");
+    const opHeader = screen.getByRole("button", { name: /Operación/i });
+    expect(opHeader).toHaveAttribute("aria-expanded", "true");
+    expect(opHeader).not.toHaveTextContent("5");
+
+    // Finanzas está cerrado: muestra la suma (6 + 4 = 10) en el header del grupo
+    const finanzasHeader = screen.getByRole("button", { name: /Finanzas/i });
+    expect(finanzasHeader).toHaveAttribute("aria-expanded", "false");
+    expect(finanzasHeader).toHaveTextContent("10");
+
+    // Al abrir Finanzas, desaparece la suma del header y aparecen los contadores individuales
+    fireEvent.click(finanzasHeader);
+    expect(finanzasHeader).toHaveAttribute("aria-expanded", "true");
+    expect(finanzasHeader).not.toHaveTextContent("10");
+    expect(screen.getByRole("link", { name: /Cobranzas/i })).toHaveTextContent(
+      "6",
+    );
+    expect(
+      screen.getByRole("link", { name: /Liquidaciones/i }),
+    ).toHaveTextContent("4");
+
+    // Al contraer el sidebar, el riel colapsado vuelve a mostrar la suma en los headers
+    fireEvent.click(screen.getByRole("button", { name: /Contraer menú/i }));
+    expect(opHeader).toHaveTextContent("5");
+    expect(finanzasHeader).toHaveTextContent("10");
+  });
+
+  it("restaura initialOpenGroups, mantiene abierto el grupo activo y persiste cambios en localStorage y server action", async () => {
+    vi.useFakeTimers();
+    try {
+      window.localStorage.clear();
+      render(
+        <DashboardSidebar
+          allowedModules={["clientes", "trabajos", "cobranzas"]}
+          initialOpenGroups={{
+            ventas: true,
+            operacion: false,
+            finanzas: false,
+          }}
+          canAccessConfig={false}
+        />,
+      );
+
+      // Ventas restaurado abierto desde preferencias; Operación forzado abierto por pathname activo
+      expect(screen.getByRole("button", { name: /Ventas/i })).toHaveAttribute(
+        "aria-expanded",
+        "true",
+      );
+      expect(
+        screen.getByRole("button", { name: /Operación/i }),
+      ).toHaveAttribute("aria-expanded", "true");
+      expect(screen.getByRole("button", { name: /Finanzas/i })).toHaveAttribute(
+        "aria-expanded",
+        "false",
+      );
+
+      // No llama saveMenuPreferencesAction en el montaje inicial
+      vi.advanceTimersByTime(500);
+      expect(mockSaveMenuPreferencesAction).not.toHaveBeenCalled();
+
+      // Al abrir Finanzas, persiste en localStorage y llama saveMenuPreferencesAction (debounced)
+      fireEvent.click(screen.getByRole("button", { name: /Finanzas/i }));
+      const stored = JSON.parse(
+        window.localStorage.getItem("vittkly_sidebar_open_groups") ?? "{}",
+      );
+      expect(stored.finanzas).toBe(true);
+
+      vi.advanceTimersByTime(350);
+      expect(mockSaveMenuPreferencesAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          gruposAbiertos: expect.objectContaining({
+            ventas: true,
+            finanzas: true,
+          }),
+        }),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
