@@ -10,8 +10,8 @@ import Link from "next/link";
 import {
   Bell,
   HelpCircle,
+  Lightbulb,
   Settings,
-  ShieldCheck,
   X,
   ExternalLink,
 } from "lucide-react";
@@ -236,14 +236,14 @@ export function DashboardHeader({
               )}
             </div>
 
-            {/* 3. Ícono de perfil / accesos de usuario */}
+            {/* 3. Ícono de Comunidad (foco) */}
             <Link
-              href="/accesos"
+              href="/dashboard/comunidad"
               className="border-line bg-surface-raised text-ink hover:border-primary hover:bg-primary-soft hover:text-primary-ink relative flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border shadow-2xs transition-colors"
-              title={`Perfil: ${userRole}`}
-              aria-label="Accesos y perfil de usuario"
+              title="Comunidad"
+              aria-label="Comunidad"
             >
-              <ShieldCheck className="h-4 w-4" />
+              <Lightbulb className="h-4 w-4" />
             </Link>
 
             {/* 4. Selector de tema claro / oscuro */}

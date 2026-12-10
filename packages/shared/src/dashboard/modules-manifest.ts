@@ -416,6 +416,66 @@ export function getRequiredPlanBadgeLabel(minPlan: PlanCode): string {
   return 'Incluido en plan Inicia';
 }
 
+export function getRequiredPlanTooltip(minPlan: PlanCode): string {
+  if (minPlan === 'empresa') return 'Disponible desde el plan Empresa';
+  if (minPlan === 'crece') return 'Disponible desde el plan Crece';
+  return 'Incluido en el plan Inicia';
+}
+
+export interface PlanCatalogItem {
+  codigo: PlanCode;
+  nombre: string;
+  bajada: string;
+  precioMensual: number;
+  precioAnual: number;
+  usuariosIncluidos: number;
+  recomendado?: boolean;
+  bullets: readonly string[];
+}
+
+export const PLANS_CATALOG: readonly PlanCatalogItem[] = [
+  {
+    codigo: 'inicia',
+    nombre: 'Inicia',
+    bajada: 'Para ordenar tu negocio desde el día uno',
+    precioMensual: 89,
+    precioAnual: 890,
+    usuariosIncluidos: 3,
+    bullets: [
+      '3 usuarios incluidos',
+      '1 empresa',
+      '10 módulos: clientes, agenda, cotizaciones, trabajos, app del técnico y cobros',
+    ],
+  },
+  {
+    codigo: 'crece',
+    nombre: 'Crece',
+    bajada: 'Para equipos que cobran, facturan y hacen seguimiento',
+    precioMensual: 189,
+    precioAnual: 1890,
+    usuariosIncluidos: 8,
+    recomendado: true,
+    bullets: [
+      '8 usuarios incluidos',
+      'Empresas ilimitadas',
+      'Todo lo de Inicia y además: CRM y post venta, Cobros y finanzas, Reportes avanzados, Comprobantes SUNAT y 4 más',
+    ],
+  },
+  {
+    codigo: 'empresa',
+    nombre: 'Empresa',
+    bajada: 'Para varias sedes, marketing y portal de clientes',
+    precioMensual: 349,
+    precioAnual: 3490,
+    usuariosIncluidos: 15,
+    bullets: [
+      '15 usuarios incluidos',
+      'Empresas ilimitadas',
+      'Todo lo de Crece y además: Marketing: campañas, referidos y Meta, Caja y bancos, Portal Hub del cliente, Multiempresa y 1 más',
+    ],
+  },
+] as const;
+
 /**
  * Fuente única para determinar si una membresía tiene rol administrativo real.
  * Nunca asume "admin" cuando `perfilCodigo` es null o indefinido.

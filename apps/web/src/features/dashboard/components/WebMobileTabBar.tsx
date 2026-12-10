@@ -7,6 +7,7 @@ import {
   ArrowRightLeft,
   Check,
   LayoutGrid,
+  Lock,
   LogOut,
   Settings,
   X,
@@ -21,10 +22,12 @@ import {
 import { logoutAction } from "@/features/auth/actions/auth.actions";
 import { selectOrganizationAction } from "@/features/tenants/actions/tenants.actions";
 import type { UserOrganization } from "@/features/tenants/types/tenants.types";
+import type { PlanLockedModule } from "../services/modules.service";
 import { DashboardModuleIcon } from "./module-icons";
 
 export interface WebMobileTabBarProps {
   allowedModules?: CanonicalModuleCode[];
+  planLockedModules?: PlanLockedModule[];
   canAccessConfig?: boolean;
   organizations?: UserOrganization[];
   activeOrganizationId?: string;
@@ -45,6 +48,7 @@ const PREFERRED_MOBILE_ORDER: CanonicalModuleCode[] = [
 
 export function WebMobileTabBar({
   allowedModules = [],
+  planLockedModules = [],
   canAccessConfig = false,
   organizations = [],
   activeOrganizationId,
@@ -77,6 +81,12 @@ export function WebMobileTabBar({
   }, [showMore]);
 
   const allowedSet = new Set(allowedModules);
+  const lockedMap = new Map<CanonicalModuleCode, PlanLockedModule>();
+  for (const item of planLockedModules) {
+    if (!allowedSet.has(item.codigo)) {
+      lockedMap.set(item.codigo, item);
+    }
+  }
 
   const selectedModules = CANONICAL_MODULES.filter((m) =>
     allowedSet.has(m.code),
@@ -89,14 +99,20 @@ export function WebMobileTabBar({
     return a.orden - b.orden;
   });
 
-  if (selectedModules.length === 0 && !canAccessConfig) {
+  if (
+    selectedModules.length === 0 &&
+    lockedMap.size === 0 &&
+    !canAccessConfig
+  ) {
     return null;
   }
 
   const primaryModules = selectedModules.slice(0, 4);
   const primaryCodeSet = new Set(primaryModules.map((m) => m.code));
-  const remainingModules = selectedModules.filter(
-    (m) => !primaryCodeSet.has(m.code),
+  const remainingModules = CANONICAL_MODULES.filter(
+    (m) =>
+      (allowedSet.has(m.code) && !primaryCodeSet.has(m.code)) ||
+      lockedMap.has(m.code),
   );
 
   const isModuleActive = (mod: CanonicalModuleMeta) => {
@@ -187,7 +203,7 @@ export function WebMobileTabBar({
           aria-expanded={showMore}
           aria-controls="mobile-more-drawer"
           aria-current={isMoreActive ? "page" : undefined}
-          className={`flex min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-1 py-1 text-center transition-all ${
+          className={`flex min-h-[44px] min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-1 py-1 text-center transition-all ${
             isMoreActive
               ? "text-primary-ink font-bold"
               : "text-ink-muted hover:text-ink font-medium"
@@ -242,7 +258,7 @@ export function WebMobileTabBar({
                 type="button"
                 onClick={() => closeMoreDrawer(true)}
                 aria-label="Cerrar menú Más"
-                className="text-ink-muted hover:bg-surface-sunken hover:text-ink flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full"
+                className="text-ink-muted hover:bg-surface-sunken hover:text-ink flex min-h-[44px] min-w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-full"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -257,17 +273,34 @@ export function WebMobileTabBar({
                 <div className="nv-mas-grid grid grid-cols-3 gap-2">
                   {group.items.map((mod) => {
                     const active = isModuleActive(mod);
+                    const lockedInfo = lockedMap.get(mod.code);
                     return (
                       <Link
                         key={mod.code}
-                        href={mod.href}
+                        href={lockedInfo?.href ?? mod.href}
+                        title={lockedInfo?.tooltip}
+                        aria-label={
+                          lockedInfo
+                            ? `${mod.label} — ${lockedInfo.tooltip}`
+                            : undefined
+                        }
                         onClick={() => setShowMore(false)}
-                        className={`flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-2xl border px-1.5 py-2 text-center text-xs leading-tight font-semibold transition-colors ${
+                        className={`relative flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-2xl border px-1.5 py-2 text-center text-xs leading-tight font-semibold transition-colors ${
                           active
                             ? "border-primary bg-primary-soft text-primary-ink font-bold"
-                            : "border-line bg-surface text-ink hover:bg-surface-sunken"
+                            : lockedInfo
+                              ? "border-line bg-surface text-ink-muted hover:text-ink hover:bg-surface-sunken"
+                              : "border-line bg-surface text-ink hover:bg-surface-sunken"
                         }`}
                       >
+                        {lockedInfo && (
+                          <span
+                            aria-hidden="true"
+                            className="bg-warning-soft text-warning-ink border-warning/30 absolute top-1.5 right-1.5 flex h-5 w-5 items-center justify-center rounded-full border"
+                          >
+                            <Lock className="h-2.5 w-2.5" strokeWidth={2} />
+                          </span>
+                        )}
                         <DashboardModuleIcon
                           iconKey={mod.iconKey}
                           className="h-5 w-5 shrink-0"
@@ -276,8 +309,8 @@ export function WebMobileTabBar({
                         <span className="line-clamp-2 wrap-break-word">
                           {mod.label}
                         </span>
-                        {mod.isPronto && (
-                          <span className="border-line bg-surface-raised text-ink-muted rounded-full border px-1.5 py-0.5 text-[9px] font-bold">
+                        {!lockedInfo && mod.isPronto && (
+                          <span className="border-line bg-surface-raised text-ink-muted rounded-full border px-1.5 py-0.5 text-[10px] font-bold">
                             Pronto
                           </span>
                         )}
@@ -362,7 +395,7 @@ export function WebMobileTabBar({
                           <button
                             type="submit"
                             onClick={() => setShowMore(false)}
-                            className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition-colors ${
+                            className={`flex min-h-[44px] w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition-colors ${
                               isCurrentOrg
                                 ? "bg-primary-soft text-primary-ink font-bold"
                                 : "text-ink hover:bg-surface-sunken font-medium"

@@ -959,6 +959,19 @@ create index registros_tiempo_orden_idx on public.registros_tiempo (orden_trabaj
 create unique index registros_tiempo_jornada_abierta_uq on public.registros_tiempo (empresa_id, usuario_id) where tipo = 'jornada' and finalizado_en is null;
 create unique index registros_tiempo_actividad_abierta_uq on public.registros_tiempo (empresa_id, usuario_id) where tipo <> 'jornada' and finalizado_en is null;
 
+-- 3.26 bloqueos_modulo (VIT-43)
+create table public.bloqueos_modulo (
+  id             uuid primary key default gen_random_uuid(),
+  empresa_id     uuid not null references public.empresas(id) on delete cascade,
+  usuario_id     uuid not null references public.usuarios(id) on delete cascade,
+  perfil_id      uuid references public.perfiles(id) on delete set null,
+  modulo_codigo  text not null references public.modulos(codigo) on delete cascade,
+  creado_en      timestamptz not null default now()
+);
+create index bloqueos_modulo_empresa_creado_idx on public.bloqueos_modulo (empresa_id, creado_en desc);
+create index bloqueos_modulo_usuario_idx on public.bloqueos_modulo (usuario_id);
+create index bloqueos_modulo_dedupe_idx on public.bloqueos_modulo (empresa_id, usuario_id, modulo_codigo, creado_en desc);
+
 -- ---------------------------------------------------------------------
 -- 4. Funciones de autorización, negocio y triggers
 -- ---------------------------------------------------------------------
@@ -1011,6 +1024,27 @@ as $$
   );
 $$;
 
+create or replace function public.puede_gestionar_plan_empresa(p_empresa_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select
+    p_empresa_id is not null
+    and (
+      public.es_propietario_empresa(p_empresa_id)
+      or exists (
+        select 1
+        from public.empresas e
+        join public.cuentas c on c.id = e.cuenta_id
+        where e.id = p_empresa_id
+          and c.propietario_id = (select auth.uid())
+      )
+    );
+$$;
+
 create or replace function public.tiene_permiso(p_empresa_id uuid, p_permiso text)
 returns boolean
 language sql
@@ -1060,10 +1094,26 @@ as $$
     select 1
     from public.empresas e
     join public.suscripciones s on s.cuenta_id = e.cuenta_id
-    join public.plan_modulos pm on pm.plan_id = s.plan_id
     where e.id = p_empresa_id
-      and pm.modulo_codigo = p_modulo
-      and s.estado not in ('suspendida','cancelada')
+      and s.estado not in ('suspendida', 'cancelada')
+      and (
+        (
+          s.estado = 'prueba'
+          and s.prueba_hasta is not null
+          and s.prueba_hasta > now()
+          and exists (
+            select 1
+            from public.modulos m
+            where m.codigo = p_modulo
+          )
+        )
+        or exists (
+          select 1
+          from public.plan_modulos pm
+          where pm.plan_id = s.plan_id
+            and pm.modulo_codigo = p_modulo
+        )
+      )
   );
 $$;
 
@@ -2780,9 +2830,7 @@ declare
   v_recomendado text := nullif(btrim(coalesce(p_recomendado_para, '')), '');
   v_target_id uuid;
   v_es_base boolean;
-  v_plan_id uuid;
   v_plan_nombre text := 'actual';
-  v_plan_modulos text[];
   v_modulos_raw text[];
   v_modulos_validados text[];
   v_bloqueados text[];
@@ -2801,26 +2849,14 @@ begin
     raise exception 'El nombre del perfil es obligatorio (mínimo 2 caracteres).';
   end if;
 
-  select s.plan_id, pl.nombre
-    into v_plan_id, v_plan_nombre
+  select pl.nombre
+    into v_plan_nombre
     from public.empresas e
     join public.suscripciones s on s.cuenta_id = e.cuenta_id
-    join public.planes pl on pl.id = s.plan_id
+    left join public.planes pl on pl.id = s.plan_id
    where e.id = p_empresa_id
    order by s.creado_en desc
    limit 1;
-
-  if v_plan_id is not null then
-    select coalesce(array_agg(pm.modulo_codigo), array[]::text[])
-      into v_plan_modulos
-      from public.plan_modulos pm
-     where pm.plan_id = v_plan_id;
-  else
-    select coalesce(array_agg(m.codigo), array[]::text[])
-      into v_plan_modulos
-      from public.modulos m
-     where m.codigo <> 'configuraciones';
-  end if;
 
   select coalesce(array_agg(distinct m.codigo order by m.codigo), array[]::text[])
     into v_modulos_raw
@@ -2832,7 +2868,7 @@ begin
     into v_bloqueados
     from unnest(v_modulos_raw) as req(code)
     join public.modulos m on m.codigo = req.code
-   where not (req.code = any(v_plan_modulos));
+   where not public.tiene_modulo(p_empresa_id, req.code);
 
   if array_length(v_bloqueados, 1) > 0 then
     raise exception 'Los siguientes módulos requieren un plan superior al plan %: %.',
@@ -2844,7 +2880,7 @@ begin
     into v_modulos_validados
     from public.modulos m
    where m.codigo = any(v_modulos_raw)
-     and m.codigo = any(v_plan_modulos);
+     and public.tiene_modulo(p_empresa_id, m.codigo);
 
   v_config_limpia := jsonb_set(
     coalesce(p_configuracion, '{}'::jsonb),
@@ -3804,6 +3840,202 @@ begin
 end;
 $$;
 
+create or replace function public.registrar_bloqueo_modulo(
+  p_empresa_id uuid,
+  p_modulo_codigo text
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_modulo text := lower(btrim(coalesce(p_modulo_codigo, '')));
+  v_perfil_id uuid;
+  v_bloqueo_id uuid;
+begin
+  if v_uid is null then
+    raise exception 'Debes iniciar sesión para registrar un bloqueo de módulo.'
+      using errcode = '42501';
+  end if;
+
+  if p_empresa_id is null or not public.es_miembro(p_empresa_id) then
+    raise exception 'No perteneces a esta empresa.'
+      using errcode = '42501';
+  end if;
+
+  if v_modulo = '' or not exists (
+    select 1 from public.modulos m where m.codigo = v_modulo
+  ) then
+    raise exception 'El código de módulo "%" no es válido.', p_modulo_codigo
+      using errcode = '22023';
+  end if;
+
+  if public.tiene_modulo(p_empresa_id, v_modulo) then
+    return null;
+  end if;
+
+  select b.id
+    into v_bloqueo_id
+  from public.bloqueos_modulo b
+  where b.empresa_id = p_empresa_id
+    and b.usuario_id = v_uid
+    and b.modulo_codigo = v_modulo
+    and b.creado_en > now() - interval '15 minutes'
+  order by b.creado_en desc
+  limit 1;
+
+  if v_bloqueo_id is not null then
+    return v_bloqueo_id;
+  end if;
+
+  select m.perfil_id
+    into v_perfil_id
+  from public.membresias m
+  where m.empresa_id = p_empresa_id
+    and m.usuario_id = v_uid
+    and m.activo = true
+  limit 1;
+
+  insert into public.bloqueos_modulo (
+    empresa_id,
+    usuario_id,
+    perfil_id,
+    modulo_codigo
+  )
+  values (
+    p_empresa_id,
+    v_uid,
+    v_perfil_id,
+    v_modulo
+  )
+  returning id into v_bloqueo_id;
+
+  return v_bloqueo_id;
+end;
+$$;
+
+create or replace function public.cambiar_plan_empresa(
+  p_empresa_id uuid,
+  p_plan_codigo text,
+  p_periodo text default 'mensual',
+  p_cupon text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_plan_codigo text := lower(btrim(coalesce(p_plan_codigo, '')));
+  v_periodo text := lower(btrim(coalesce(p_periodo, 'mensual')));
+  v_cupon text := nullif(btrim(coalesce(p_cupon, '')), '');
+  v_plan_id uuid;
+  v_usuarios_incluidos integer;
+  v_cuenta_id uuid;
+  v_suscripcion_id uuid;
+  v_estado_actual text;
+  v_usuarios_activos integer;
+begin
+  if v_uid is null then
+    raise exception 'Debes iniciar sesión para cambiar el plan.'
+      using errcode = '42501';
+  end if;
+
+  if p_empresa_id is null or not public.puede_gestionar_plan_empresa(p_empresa_id) then
+    raise exception 'Solo el propietario o administrador de la cuenta puede cambiar el plan.'
+      using errcode = '42501';
+  end if;
+
+  if v_plan_codigo not in ('inicia', 'crece', 'empresa') then
+    raise exception 'El plan "%" no es válido. Debe ser inicia, crece o empresa.', p_plan_codigo
+      using errcode = '22023';
+  end if;
+
+  if v_periodo not in ('mensual', 'anual') then
+    raise exception 'El período "%" no es válido. Debe ser mensual o anual.', p_periodo
+      using errcode = '22023';
+  end if;
+
+  if v_cupon is not null then
+    raise exception 'Código promocional no válido o no disponible.'
+      using errcode = '22023';
+  end if;
+
+  select p.id, p.usuarios_incluidos
+    into v_plan_id, v_usuarios_incluidos
+  from public.planes p
+  where p.codigo = v_plan_codigo
+    and p.activo = true
+  limit 1;
+
+  if v_plan_id is null then
+    raise exception 'No se encontró el plan activo "%".', v_plan_codigo
+      using errcode = '22023';
+  end if;
+
+  select e.cuenta_id
+    into v_cuenta_id
+  from public.empresas e
+  where e.id = p_empresa_id
+  limit 1;
+
+  if v_cuenta_id is null then
+    raise exception 'No se encontró la cuenta asociada a la empresa.'
+      using errcode = '22023';
+  end if;
+
+  select s.id, s.estado
+    into v_suscripcion_id, v_estado_actual
+  from public.suscripciones s
+  where s.cuenta_id = v_cuenta_id
+  order by s.creado_en desc
+  limit 1
+  for update;
+
+  if v_suscripcion_id is null then
+    raise exception 'No existe una suscripción para la cuenta de esta empresa.'
+      using errcode = '22023';
+  end if;
+
+  if v_estado_actual not in ('prueba', 'activa') then
+    raise exception 'Tu suscripción actual (%) no permite cambios de plan desde esta pantalla. Contacta a soporte para reactivarla.', v_estado_actual
+      using errcode = '42501';
+  end if;
+
+  select count(distinct m.usuario_id)::integer
+    into v_usuarios_activos
+  from public.membresias m
+  join public.empresas e on e.id = m.empresa_id
+  where e.cuenta_id = v_cuenta_id
+    and m.activo = true;
+
+  if v_usuarios_activos > v_usuarios_incluidos then
+    raise exception 'El plan % incluye hasta % usuarios y tu cuenta tiene % usuarios activos. Desactiva usuarios antes de bajar de plan.', v_plan_codigo, v_usuarios_incluidos, v_usuarios_activos
+      using errcode = '22023';
+  end if;
+
+  update public.suscripciones
+  set plan_id = v_plan_id,
+      periodo = v_periodo,
+      estado = 'activa',
+      prueba_hasta = null,
+      actualizado_en = now(),
+      actualizado_por = v_uid
+  where id = v_suscripcion_id;
+
+  return jsonb_build_object(
+    'ok', true,
+    'cuenta_id', v_cuenta_id,
+    'plan_codigo', v_plan_codigo,
+    'periodo', v_periodo,
+    'estado', 'activa'
+  );
+end;
+$$;
+
 -- ---------------------------------------------------------------------
 -- 5. Triggers operativos y de auth.users
 -- ---------------------------------------------------------------------
@@ -3869,6 +4101,7 @@ grant select, insert, update, delete on
   public.clientes, public.ordenes_trabajo, public.plantillas_formulario,
   public.respuestas_formulario, public.evidencias_orden, public.registros_tiempo
 to authenticated;
+grant select on public.bloqueos_modulo to authenticated;
 
 -- Inmutabilidad total sobre public.auditoria (incluyendo service_role)
 revoke insert, update, delete, truncate on table public.auditoria from public, anon, authenticated, service_role;
@@ -3889,6 +4122,7 @@ grant execute on function public.registrar_intento(text, boolean) to service_rol
 revoke all on function public.es_staff(text) from public, anon;
 revoke all on function public.es_miembro(uuid) from public, anon;
 revoke all on function public.es_propietario_empresa(uuid) from public, anon;
+revoke all on function public.puede_gestionar_plan_empresa(uuid) from public, anon;
 revoke all on function public.tiene_permiso(uuid, text) from public, anon;
 revoke all on function public.alcance_permiso(uuid, text) from public, anon;
 revoke all on function public.tiene_modulo(uuid, text) from public, anon;
@@ -3913,10 +4147,13 @@ revoke all on function public.crear_invitacion_empresa(uuid, text, text, uuid, b
 revoke all on function public.reenviar_invitacion_empresa(uuid, text) from public, anon;
 revoke all on function public.guardar_perfil_empresa(uuid, uuid, text, text, text, jsonb) from public, anon;
 revoke all on function public.actualizar_configuracion_empresa(uuid, text, text, text, text, text, text, text, text, text, text, text, text, text, boolean) from public, anon;
+revoke all on function public.registrar_bloqueo_modulo(uuid, text) from public, anon;
+revoke all on function public.cambiar_plan_empresa(uuid, text, text, text) from public, anon;
 
 grant execute on function public.es_staff(text) to authenticated;
 grant execute on function public.es_miembro(uuid) to authenticated;
 grant execute on function public.es_propietario_empresa(uuid) to authenticated, service_role;
+grant execute on function public.puede_gestionar_plan_empresa(uuid) to authenticated, service_role;
 grant execute on function public.tiene_permiso(uuid, text) to authenticated;
 grant execute on function public.alcance_permiso(uuid, text) to authenticated;
 grant execute on function public.tiene_modulo(uuid, text) to authenticated;
@@ -3941,9 +4178,11 @@ grant execute on function public.crear_invitacion_empresa(uuid, text, text, uuid
 grant execute on function public.reenviar_invitacion_empresa(uuid, text) to authenticated, service_role;
 grant execute on function public.guardar_perfil_empresa(uuid, uuid, text, text, text, jsonb) to authenticated, service_role;
 grant execute on function public.actualizar_configuracion_empresa(uuid, text, text, text, text, text, text, text, text, text, text, text, text, text, boolean) to authenticated;
+grant execute on function public.registrar_bloqueo_modulo(uuid, text) to authenticated;
+grant execute on function public.cambiar_plan_empresa(uuid, text, text, text) to authenticated;
 
 -- ---------------------------------------------------------------------
--- 7. ENABLE + FORCE ROW LEVEL SECURITY (25/25) y Políticas atómicas
+-- 7. ENABLE + FORCE ROW LEVEL SECURITY (26/26) y Políticas atómicas
 -- ---------------------------------------------------------------------
 do $$
 declare
@@ -3954,7 +4193,7 @@ declare
     'perfiles', 'perfil_permisos', 'membresias', 'invitaciones', 'verificaciones',
     'solicitudes_salida', 'casos_soporte', 'intentos_ingreso', 'auditoria',
     'clientes', 'ordenes_trabajo', 'plantillas_formulario',
-    'respuestas_formulario', 'evidencias_orden', 'registros_tiempo'
+    'respuestas_formulario', 'evidencias_orden', 'registros_tiempo', 'bloqueos_modulo'
   ];
 begin
   foreach v_tabla in array v_tablas loop
@@ -4100,14 +4339,15 @@ create policy "clientes_select" on public.clientes for select to authenticated
       or public.tiene_permiso(empresa_id, 'configuracion.editar')
       or public.tecnico_asignado_a_cliente(id, empresa_id)
     )
+    and public.tiene_modulo(empresa_id, 'clientes')
   );
 create policy "clientes_insert" on public.clientes for insert to authenticated
-  with check (public.es_miembro(empresa_id) and (public.tiene_permiso(empresa_id, 'clientes.editar') or public.tiene_permiso(empresa_id, 'programacion.editar') or public.tiene_permiso(empresa_id, 'configuracion.editar')));
+  with check (public.es_miembro(empresa_id) and (public.tiene_permiso(empresa_id, 'clientes.editar') or public.tiene_permiso(empresa_id, 'programacion.editar') or public.tiene_permiso(empresa_id, 'configuracion.editar')) and public.tiene_modulo(empresa_id, 'clientes'));
 create policy "clientes_update" on public.clientes for update to authenticated
-  using (public.es_miembro(empresa_id) and (public.tiene_permiso(empresa_id, 'clientes.editar') or public.tiene_permiso(empresa_id, 'programacion.editar') or public.tiene_permiso(empresa_id, 'configuracion.editar')))
-  with check (public.es_miembro(empresa_id) and (public.tiene_permiso(empresa_id, 'clientes.editar') or public.tiene_permiso(empresa_id, 'programacion.editar') or public.tiene_permiso(empresa_id, 'configuracion.editar')));
+  using (public.es_miembro(empresa_id) and (public.tiene_permiso(empresa_id, 'clientes.editar') or public.tiene_permiso(empresa_id, 'programacion.editar') or public.tiene_permiso(empresa_id, 'configuracion.editar')) and public.tiene_modulo(empresa_id, 'clientes'))
+  with check (public.es_miembro(empresa_id) and (public.tiene_permiso(empresa_id, 'clientes.editar') or public.tiene_permiso(empresa_id, 'programacion.editar') or public.tiene_permiso(empresa_id, 'configuracion.editar')) and public.tiene_modulo(empresa_id, 'clientes'));
 create policy "clientes_delete" on public.clientes for delete to authenticated
-  using (public.es_miembro(empresa_id) and (public.tiene_permiso(empresa_id, 'clientes.editar') or public.tiene_permiso(empresa_id, 'configuracion.editar')));
+  using (public.es_miembro(empresa_id) and (public.tiene_permiso(empresa_id, 'clientes.editar') or public.tiene_permiso(empresa_id, 'configuracion.editar')) and public.tiene_modulo(empresa_id, 'clientes'));
 
 create policy "ordenes_trabajo_select" on public.ordenes_trabajo for select to authenticated
   using (
@@ -4119,62 +4359,73 @@ create policy "ordenes_trabajo_select" on public.ordenes_trabajo for select to a
       or public.tiene_permiso(empresa_id, 'pagos.registrar')
       or public.tiene_permiso(empresa_id, 'configuracion.editar')
     )
+    and public.tiene_modulo(empresa_id, 'trabajos')
   );
 create policy "ordenes_trabajo_insert" on public.ordenes_trabajo for insert to authenticated
-  with check (public.es_miembro(empresa_id) and public.cliente_pertenece_empresa(cliente_id, empresa_id) and (public.tiene_permiso(empresa_id, 'programacion.editar') or public.tiene_permiso(empresa_id, 'configuracion.editar')));
+  with check (public.es_miembro(empresa_id) and public.cliente_pertenece_empresa(cliente_id, empresa_id) and (public.tiene_permiso(empresa_id, 'programacion.editar') or public.tiene_permiso(empresa_id, 'configuracion.editar')) and public.tiene_modulo(empresa_id, 'trabajos'));
 create policy "ordenes_trabajo_update" on public.ordenes_trabajo for update to authenticated
-  using (public.es_miembro(empresa_id) and (tecnico_id = (select auth.uid()) or public.tiene_permiso(empresa_id, 'programacion.editar') or public.tiene_permiso(empresa_id, 'servicios.validar') or public.tiene_permiso(empresa_id, 'pagos.registrar') or public.tiene_permiso(empresa_id, 'configuracion.editar')))
-  with check (public.es_miembro(empresa_id) and public.cliente_pertenece_empresa(cliente_id, empresa_id) and (tecnico_id = (select auth.uid()) or public.tiene_permiso(empresa_id, 'programacion.editar') or public.tiene_permiso(empresa_id, 'servicios.validar') or public.tiene_permiso(empresa_id, 'pagos.registrar') or public.tiene_permiso(empresa_id, 'configuracion.editar')));
+  using (public.es_miembro(empresa_id) and (tecnico_id = (select auth.uid()) or public.tiene_permiso(empresa_id, 'programacion.editar') or public.tiene_permiso(empresa_id, 'servicios.validar') or public.tiene_permiso(empresa_id, 'pagos.registrar') or public.tiene_permiso(empresa_id, 'configuracion.editar')) and public.tiene_modulo(empresa_id, 'trabajos'))
+  with check (public.es_miembro(empresa_id) and public.cliente_pertenece_empresa(cliente_id, empresa_id) and (tecnico_id = (select auth.uid()) or public.tiene_permiso(empresa_id, 'programacion.editar') or public.tiene_permiso(empresa_id, 'servicios.validar') or public.tiene_permiso(empresa_id, 'pagos.registrar') or public.tiene_permiso(empresa_id, 'configuracion.editar')) and public.tiene_modulo(empresa_id, 'trabajos'));
 create policy "ordenes_trabajo_delete" on public.ordenes_trabajo for delete to authenticated
-  using (public.es_miembro(empresa_id) and (public.tiene_permiso(empresa_id, 'programacion.editar') or public.tiene_permiso(empresa_id, 'configuracion.editar')));
+  using (public.es_miembro(empresa_id) and (public.tiene_permiso(empresa_id, 'programacion.editar') or public.tiene_permiso(empresa_id, 'configuracion.editar')) and public.tiene_modulo(empresa_id, 'trabajos'));
 
-create policy "plantillas_formulario_select" on public.plantillas_formulario for select to authenticated using (public.es_miembro(empresa_id));
+create policy "plantillas_formulario_select" on public.plantillas_formulario for select to authenticated using (public.es_miembro(empresa_id) and public.tiene_modulo(empresa_id, 'trabajos'));
 create policy "plantillas_formulario_insert" on public.plantillas_formulario for insert to authenticated
-  with check (public.es_miembro(empresa_id) and (public.tiene_permiso(empresa_id, 'configuracion.editar') or public.tiene_permiso(empresa_id, 'programacion.editar') or public.tiene_permiso(empresa_id, 'servicios.validar')));
+  with check (public.es_miembro(empresa_id) and (public.tiene_permiso(empresa_id, 'configuracion.editar') or public.tiene_permiso(empresa_id, 'programacion.editar') or public.tiene_permiso(empresa_id, 'servicios.validar')) and public.tiene_modulo(empresa_id, 'trabajos'));
 create policy "plantillas_formulario_update" on public.plantillas_formulario for update to authenticated
-  using (public.es_miembro(empresa_id) and (public.tiene_permiso(empresa_id, 'configuracion.editar') or public.tiene_permiso(empresa_id, 'programacion.editar') or public.tiene_permiso(empresa_id, 'servicios.validar')))
-  with check (public.es_miembro(empresa_id) and (public.tiene_permiso(empresa_id, 'configuracion.editar') or public.tiene_permiso(empresa_id, 'programacion.editar') or public.tiene_permiso(empresa_id, 'servicios.validar')));
+  using (public.es_miembro(empresa_id) and (public.tiene_permiso(empresa_id, 'configuracion.editar') or public.tiene_permiso(empresa_id, 'programacion.editar') or public.tiene_permiso(empresa_id, 'servicios.validar')) and public.tiene_modulo(empresa_id, 'trabajos'))
+  with check (public.es_miembro(empresa_id) and (public.tiene_permiso(empresa_id, 'configuracion.editar') or public.tiene_permiso(empresa_id, 'programacion.editar') or public.tiene_permiso(empresa_id, 'servicios.validar')) and public.tiene_modulo(empresa_id, 'trabajos'));
 create policy "plantillas_formulario_delete" on public.plantillas_formulario for delete to authenticated
-  using (public.es_miembro(empresa_id) and (public.tiene_permiso(empresa_id, 'configuracion.editar') or public.tiene_permiso(empresa_id, 'programacion.editar')));
+  using (public.es_miembro(empresa_id) and (public.tiene_permiso(empresa_id, 'configuracion.editar') or public.tiene_permiso(empresa_id, 'programacion.editar')) and public.tiene_modulo(empresa_id, 'trabajos'));
 
 create policy "respuestas_formulario_select" on public.respuestas_formulario for select to authenticated
-  using (public.es_miembro(empresa_id) and (usuario_id = (select auth.uid()) or public.puede_operar_orden(orden_trabajo_id, empresa_id) or public.tiene_permiso(empresa_id, 'ordenes.ver_todas')));
+  using (public.es_miembro(empresa_id) and (usuario_id = (select auth.uid()) or public.puede_operar_orden(orden_trabajo_id, empresa_id) or public.tiene_permiso(empresa_id, 'ordenes.ver_todas')) and public.tiene_modulo(empresa_id, 'trabajos'));
 create policy "respuestas_formulario_insert" on public.respuestas_formulario for insert to authenticated
-  with check (public.es_miembro(empresa_id) and usuario_id = (select auth.uid()) and public.puede_operar_orden(orden_trabajo_id, empresa_id) and (plantilla_id is null or public.plantilla_pertenece_empresa(plantilla_id, empresa_id)));
+  with check (public.es_miembro(empresa_id) and usuario_id = (select auth.uid()) and public.puede_operar_orden(orden_trabajo_id, empresa_id) and (plantilla_id is null or public.plantilla_pertenece_empresa(plantilla_id, empresa_id)) and public.tiene_modulo(empresa_id, 'trabajos'));
 create policy "respuestas_formulario_update" on public.respuestas_formulario for update to authenticated
-  using (public.es_miembro(empresa_id) and public.puede_operar_orden(orden_trabajo_id, empresa_id) and (usuario_id = (select auth.uid()) or public.tiene_permiso(empresa_id, 'servicios.validar') or public.tiene_permiso(empresa_id, 'programacion.editar') or public.tiene_permiso(empresa_id, 'configuracion.editar')))
-  with check (public.es_miembro(empresa_id) and public.puede_operar_orden(orden_trabajo_id, empresa_id) and (plantilla_id is null or public.plantilla_pertenece_empresa(plantilla_id, empresa_id)) and (usuario_id = (select auth.uid()) or public.tiene_permiso(empresa_id, 'servicios.validar') or public.tiene_permiso(empresa_id, 'programacion.editar') or public.tiene_permiso(empresa_id, 'configuracion.editar')));
+  using (public.es_miembro(empresa_id) and public.puede_operar_orden(orden_trabajo_id, empresa_id) and (usuario_id = (select auth.uid()) or public.tiene_permiso(empresa_id, 'servicios.validar') or public.tiene_permiso(empresa_id, 'programacion.editar') or public.tiene_permiso(empresa_id, 'configuracion.editar')) and public.tiene_modulo(empresa_id, 'trabajos'))
+  with check (public.es_miembro(empresa_id) and public.puede_operar_orden(orden_trabajo_id, empresa_id) and (plantilla_id is null or public.plantilla_pertenece_empresa(plantilla_id, empresa_id)) and (usuario_id = (select auth.uid()) or public.tiene_permiso(empresa_id, 'servicios.validar') or public.tiene_permiso(empresa_id, 'programacion.editar') or public.tiene_permiso(empresa_id, 'configuracion.editar')) and public.tiene_modulo(empresa_id, 'trabajos'));
 create policy "respuestas_formulario_delete" on public.respuestas_formulario for delete to authenticated
-  using (public.es_miembro(empresa_id) and public.tiene_permiso(empresa_id, 'configuracion.editar'));
+  using (public.es_miembro(empresa_id) and public.tiene_permiso(empresa_id, 'configuracion.editar') and public.tiene_modulo(empresa_id, 'trabajos'));
 
 create policy "evidencias_orden_select" on public.evidencias_orden for select to authenticated
-  using (public.es_miembro(empresa_id) and (usuario_id = (select auth.uid()) or public.puede_operar_orden(orden_trabajo_id, empresa_id) or public.tiene_permiso(empresa_id, 'ordenes.ver_todas')));
+  using (public.es_miembro(empresa_id) and (usuario_id = (select auth.uid()) or public.puede_operar_orden(orden_trabajo_id, empresa_id) or public.tiene_permiso(empresa_id, 'ordenes.ver_todas')) and public.tiene_modulo(empresa_id, 'trabajos'));
 create policy "evidencias_orden_insert" on public.evidencias_orden for insert to authenticated
-  with check (public.es_miembro(empresa_id) and usuario_id = (select auth.uid()) and public.puede_operar_orden(orden_trabajo_id, empresa_id));
+  with check (public.es_miembro(empresa_id) and usuario_id = (select auth.uid()) and public.puede_operar_orden(orden_trabajo_id, empresa_id) and public.tiene_modulo(empresa_id, 'trabajos'));
 create policy "evidencias_orden_update" on public.evidencias_orden for update to authenticated
-  using (public.es_miembro(empresa_id) and (usuario_id = (select auth.uid()) or public.tiene_permiso(empresa_id, 'servicios.validar') or public.tiene_permiso(empresa_id, 'configuracion.editar')))
-  with check (public.es_miembro(empresa_id) and public.orden_pertenece_empresa(orden_trabajo_id, empresa_id) and (usuario_id = (select auth.uid()) or public.tiene_permiso(empresa_id, 'servicios.validar') or public.tiene_permiso(empresa_id, 'configuracion.editar')));
+  using (public.es_miembro(empresa_id) and (usuario_id = (select auth.uid()) or public.tiene_permiso(empresa_id, 'servicios.validar') or public.tiene_permiso(empresa_id, 'configuracion.editar')) and public.tiene_modulo(empresa_id, 'trabajos'))
+  with check (public.es_miembro(empresa_id) and public.orden_pertenece_empresa(orden_trabajo_id, empresa_id) and (usuario_id = (select auth.uid()) or public.tiene_permiso(empresa_id, 'servicios.validar') or public.tiene_permiso(empresa_id, 'configuracion.editar')) and public.tiene_modulo(empresa_id, 'trabajos'));
 create policy "evidencias_orden_delete" on public.evidencias_orden for delete to authenticated
-  using (public.es_miembro(empresa_id) and (usuario_id = (select auth.uid()) or public.tiene_permiso(empresa_id, 'servicios.validar') or public.tiene_permiso(empresa_id, 'configuracion.editar')));
+  using (public.es_miembro(empresa_id) and (usuario_id = (select auth.uid()) or public.tiene_permiso(empresa_id, 'servicios.validar') or public.tiene_permiso(empresa_id, 'configuracion.editar')) and public.tiene_modulo(empresa_id, 'trabajos'));
 
 create policy "registros_tiempo_select" on public.registros_tiempo for select to authenticated
-  using (public.es_miembro(empresa_id) and (usuario_id = (select auth.uid()) or public.tiene_permiso(empresa_id, 'usuarios.ver') or public.tiene_permiso(empresa_id, 'servicios.validar') or public.tiene_permiso(empresa_id, 'programacion.editar') or public.tiene_permiso(empresa_id, 'configuracion.editar')));
+  using (public.es_miembro(empresa_id) and (usuario_id = (select auth.uid()) or public.tiene_permiso(empresa_id, 'usuarios.ver') or public.tiene_permiso(empresa_id, 'servicios.validar') or public.tiene_permiso(empresa_id, 'programacion.editar') or public.tiene_permiso(empresa_id, 'configuracion.editar')) and public.tiene_modulo(empresa_id, 'tiempo'));
 create policy "registros_tiempo_insert" on public.registros_tiempo for insert to authenticated
-  with check (public.es_miembro(empresa_id) and usuario_id = (select auth.uid()) and (orden_trabajo_id is null or public.orden_pertenece_empresa(orden_trabajo_id, empresa_id)));
+  with check (public.es_miembro(empresa_id) and usuario_id = (select auth.uid()) and (orden_trabajo_id is null or public.orden_pertenece_empresa(orden_trabajo_id, empresa_id)) and public.tiene_modulo(empresa_id, 'tiempo'));
 create policy "registros_tiempo_update" on public.registros_tiempo for update to authenticated
-  using (public.es_miembro(empresa_id) and (usuario_id = (select auth.uid()) or public.tiene_permiso(empresa_id, 'configuracion.editar')))
-  with check (public.es_miembro(empresa_id) and (orden_trabajo_id is null or public.orden_pertenece_empresa(orden_trabajo_id, empresa_id)) and (usuario_id = (select auth.uid()) or public.tiene_permiso(empresa_id, 'configuracion.editar')));
+  using (public.es_miembro(empresa_id) and (usuario_id = (select auth.uid()) or public.tiene_permiso(empresa_id, 'configuracion.editar')) and public.tiene_modulo(empresa_id, 'tiempo'))
+  with check (public.es_miembro(empresa_id) and (orden_trabajo_id is null or public.orden_pertenece_empresa(orden_trabajo_id, empresa_id)) and (usuario_id = (select auth.uid()) or public.tiene_permiso(empresa_id, 'configuracion.editar')) and public.tiene_modulo(empresa_id, 'tiempo'));
 create policy "registros_tiempo_delete" on public.registros_tiempo for delete to authenticated
-  using (public.es_miembro(empresa_id) and public.tiene_permiso(empresa_id, 'configuracion.editar'));
+  using (public.es_miembro(empresa_id) and public.tiene_permiso(empresa_id, 'configuracion.editar') and public.tiene_modulo(empresa_id, 'tiempo'));
+
+create policy "bloqueos_modulo_select_admin_staff" on public.bloqueos_modulo for select to authenticated
+  using (public.es_staff() or public.puede_editar_configuracion_empresa(empresa_id));
 
 -- ---------------------------------------------------------------------
 -- 8. Catálogos oficiales de Producción (cero usuarios o tenants de prueba)
 -- ---------------------------------------------------------------------
-insert into public.planes (codigo, nombre, usuarios_incluidos, orden, activo) values
-  ('inicia',  'Inicia',  2,  1, true),
-  ('crece',   'Crece',   5,  2, true),
-  ('empresa', 'Empresa', 15, 3, true)
-on conflict (codigo) do nothing;
+insert into public.planes (codigo, nombre, precio_mensual_centimos, precio_anual_centimos, moneda, usuarios_incluidos, orden, activo) values
+  ('inicia',  'Inicia',  8900,  89000,  'PEN', 3,  1, true),
+  ('crece',   'Crece',   18900, 189000, 'PEN', 8,  2, true),
+  ('empresa', 'Empresa', 34900, 349000, 'PEN', 15, 3, true)
+on conflict (codigo) do update
+  set nombre = excluded.nombre,
+      precio_mensual_centimos = excluded.precio_mensual_centimos,
+      precio_anual_centimos = excluded.precio_anual_centimos,
+      moneda = excluded.moneda,
+      usuarios_incluidos = excluded.usuarios_incluidos,
+      orden = excluded.orden,
+      activo = excluded.activo;
 
 insert into public.modulos (codigo, nombre, grupo, modelo, etapa, disponible, orden) values
   ('dashboard',           'Inicio',                'sin_grupo',     'comun',  1, true,  1),

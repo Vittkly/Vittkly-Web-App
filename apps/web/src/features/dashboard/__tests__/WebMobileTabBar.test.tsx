@@ -157,4 +157,43 @@ describe("WebMobileTabBar", () => {
       within(drawer).getByRole("link", { name: "Cotizaciones" }),
     ).toBeInTheDocument();
   });
+
+  it("muestra planLockedModules en el cajón 'Más' con candado, tooltip y enlace, ocultando módulos restringidos por rol", () => {
+    render(
+      <WebMobileTabBar
+        allowedModules={["dashboard", "trabajos"]}
+        planLockedModules={[
+          {
+            codigo: "marketing",
+            nombre: "Marketing",
+            grupo: "crecimiento",
+            minPlan: "empresa",
+            requiredPlan: "Empresa",
+            tooltip: "Disponible desde el plan Empresa",
+            description: "Marketing",
+            href: "/dashboard/marketing",
+          },
+        ]}
+        canAccessConfig={false}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Más" }));
+    const drawer = screen.getByRole("dialog", { name: "Más módulos" });
+
+    const marketingLink = within(drawer).getByRole("link", {
+      name: /Marketing.*Disponible desde el plan Empresa/i,
+    });
+    expect(marketingLink).toHaveAttribute("href", "/dashboard/marketing");
+    expect(marketingLink).toHaveAttribute(
+      "title",
+      "Disponible desde el plan Empresa",
+    );
+    expect(marketingLink.querySelectorAll("svg").length).toBeGreaterThanOrEqual(
+      2,
+    );
+    expect(
+      within(drawer).queryByRole("link", { name: "Inventario" }),
+    ).not.toBeInTheDocument();
+  });
 });

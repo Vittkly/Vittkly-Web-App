@@ -4,8 +4,10 @@ import { resolveActiveOrganization } from "@/features/tenants/services/tenants.s
 import {
   CompanySettingsForm,
   getCompanySettingsBundle,
+  getPlanSubscriptionBundle,
   getUsersProfilesBundle,
   parseUsersProfilesTab,
+  PlanSubscriptionView,
   UsersProfilesView,
   SettingsPlaceholderCanvas,
   SETTINGS_SUBMODULES,
@@ -55,7 +57,16 @@ export default async function SettingsSectionPage({
     );
   }
 
-  // 2. RESTO DE MÓDULOS: Cascarones limpios "Próximamente disponible"
+  // 3. MÓDULO ACTIVO: Mi plan y consumo (CFG-PLN)
+  if (sectionSlug === "plan" || sectionSlug === "mi-plan") {
+    const planBundle = await getPlanSubscriptionBundle(active.id);
+    if (!planBundle) redirect("/accesos");
+    return (
+      <PlanSubscriptionView bundle={planBundle} companyName={active.name} />
+    );
+  }
+
+  // 4. RESTO DE MÓDULOS: Cascarones limpios "Próximamente disponible"
   const submodule: SettingsSubmodule = SETTINGS_SUBMODULES.find(
     (s) => s.slug === sectionSlug,
   ) || {

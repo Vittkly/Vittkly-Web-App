@@ -3,9 +3,11 @@ import {
   CANONICAL_MODULES,
   CANONICAL_MODULE_CODES,
   CANONICAL_PROCESSES,
+  PLANS_CATALOG,
   getFirstAllowedDashboardPath,
   getPlanModuleCodes,
   getRequiredPlanBadgeLabel,
+  getRequiredPlanTooltip,
   isModuleIncludedInPlan,
   isTenantAdminRole,
   normalizeModuleCodesToCanonical,
@@ -131,5 +133,32 @@ describe('modules-manifest', () => {
     expect(getFirstAllowedDashboardPath(['reportes'], false)).toBe('/dashboard/reportes');
     expect(getFirstAllowedDashboardPath([], true)).toBe('/dashboard/configuraciones');
     expect(getFirstAllowedDashboardPath([], false)).toBeNull();
+  });
+
+  it('exposes plan tooltips and PLANS_CATALOG with Inicia, Crece, and Empresa pricing', () => {
+    expect(getRequiredPlanTooltip('inicia')).toBe('Incluido en el plan Inicia');
+    expect(getRequiredPlanTooltip('crece')).toBe('Disponible desde el plan Crece');
+    expect(getRequiredPlanTooltip('empresa')).toBe('Disponible desde el plan Empresa');
+
+    expect(PLANS_CATALOG.map((p) => p.codigo)).toEqual(['inicia', 'crece', 'empresa']);
+    expect(PLANS_CATALOG[0]).toMatchObject({
+      codigo: 'inicia',
+      precioMensual: 89,
+      precioAnual: 890,
+      usuariosIncluidos: 3,
+    });
+    expect(PLANS_CATALOG[1]).toMatchObject({
+      codigo: 'crece',
+      precioMensual: 189,
+      precioAnual: 1890,
+      usuariosIncluidos: 8,
+      recomendado: true,
+    });
+    expect(PLANS_CATALOG[2]).toMatchObject({
+      codigo: 'empresa',
+      precioMensual: 349,
+      precioAnual: 3490,
+      usuariosIncluidos: 15,
+    });
   });
 });

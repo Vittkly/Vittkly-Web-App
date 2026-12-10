@@ -72,6 +72,7 @@ export default async function TenantDashboardLayout({
         activeOrganizationId={active.id}
         pendingInvitationsCount={pendingInvitationsCount}
         allowedModules={context.allowedModules}
+        planLockedModules={context.planLockedModules}
         canAccessConfig={context.canAccessConfig}
         modules={context.enabledModules}
         user={context.user}
@@ -80,7 +81,6 @@ export default async function TenantDashboardLayout({
         logoUrl={context.activeOrganization.logoRuta}
         menuIconUrl={context.activeOrganization.iconoMenuRuta}
         brandColor={context.activeOrganization.colorMarca}
-        menuAcordeon={context.activeOrganization.menuAcordeon}
       />
 
       <main className="bg-surface flex min-w-0 flex-1 flex-col overflow-y-auto pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-0">
@@ -90,6 +90,7 @@ export default async function TenantDashboardLayout({
 
       <WebMobileTabBar
         allowedModules={context.allowedModules}
+        planLockedModules={context.planLockedModules}
         canAccessConfig={context.canAccessConfig}
         organizations={organizations}
         activeOrganizationId={active.id}

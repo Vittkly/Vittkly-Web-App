@@ -21,6 +21,7 @@ import { DashboardSidebar } from "../components/DashboardSidebar";
 describe("DashboardSidebar", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.localStorage.clear();
     mockUsePathname.mockReturnValue("/dashboard/trabajos");
   });
 
@@ -174,5 +175,129 @@ describe("DashboardSidebar", () => {
     expect(configLink.querySelector("svg")?.getAttribute("class")).toContain(
       "text-primary-ink",
     );
+  });
+
+  it("muestra módulos bloqueados por plan con ícono candado, tooltip 'Disponible desde el plan ...' y enlace navegable, ocultando los restringidos por perfil", () => {
+    render(
+      <DashboardSidebar
+        allowedModules={["dashboard", "trabajos"]}
+        planLockedModules={[
+          {
+            codigo: "post_venta",
+            nombre: "Post venta",
+            grupo: "operacion",
+            minPlan: "crece",
+            requiredPlan: "Crece",
+            tooltip: "Disponible desde el plan Crece",
+            description: "Post venta",
+            href: "/dashboard/postventa",
+          },
+          {
+            codigo: "marketing",
+            nombre: "Marketing",
+            grupo: "crecimiento",
+            minPlan: "empresa",
+            requiredPlan: "Empresa",
+            tooltip: "Disponible desde el plan Empresa",
+            description: "Marketing",
+            href: "/dashboard/marketing",
+          },
+        ]}
+        canAccessConfig={false}
+      />,
+    );
+
+    // Operación ya está abierto porque pathname=/dashboard/trabajos
+    const postVentaLink = screen.getByRole("link", {
+      name: /Post venta.*Disponible desde el plan Crece/i,
+    });
+    expect(postVentaLink).toHaveAttribute("href", "/dashboard/postventa");
+    expect(postVentaLink).toHaveAttribute(
+      "title",
+      "Disponible desde el plan Crece",
+    );
+    expect(postVentaLink.querySelectorAll("svg").length).toBeGreaterThanOrEqual(
+      2,
+    );
+
+    // Abrir grupo Crecimiento para ver Marketing (bloqueado por plan Empresa)
+    const crecimientoBtn = screen.getByRole("button", { name: /Crecimiento/i });
+    fireEvent.click(crecimientoBtn);
+
+    const marketingLink = screen.getByRole("link", {
+      name: /Marketing.*Disponible desde el plan Empresa/i,
+    });
+    expect(marketingLink).toHaveAttribute("href", "/dashboard/marketing");
+    expect(marketingLink).toHaveAttribute(
+      "title",
+      "Disponible desde el plan Empresa",
+    );
+
+    // Módulos restringidos por perfil (no en allowedModules ni en planLockedModules) permanecen ocultos
+    expect(screen.queryByText("Inventario")).not.toBeInTheDocument();
+    expect(screen.queryByText("Cobranzas")).not.toBeInTheDocument();
+  });
+
+  it("muestra módulos bloqueados en rail colapsado y grupos con solo módulos bloqueados", () => {
+    render(
+      <DashboardSidebar
+        allowedModules={["dashboard"]}
+        planLockedModules={[
+          {
+            codigo: "reportes",
+            nombre: "Reportes",
+            grupo: "reportes",
+            minPlan: "crece",
+            requiredPlan: "Crece",
+            tooltip: "Disponible desde el plan Crece",
+            description: "Reportes",
+            href: "/dashboard/reportes",
+          },
+          {
+            codigo: "marketing",
+            nombre: "Marketing",
+            grupo: "crecimiento",
+            minPlan: "empresa",
+            requiredPlan: "Empresa",
+            tooltip: "Disponible desde el plan Empresa",
+            description: "Marketing",
+            href: "/dashboard/marketing",
+          },
+        ]}
+        canAccessConfig={false}
+      />,
+    );
+
+    // El grupo Crecimiento tiene solo un módulo bloqueado por plan y debe mostrarse
+    const crecimientoBtn = screen.getByRole("button", { name: /Crecimiento/i });
+    expect(crecimientoBtn).toBeInTheDocument();
+    fireEvent.click(crecimientoBtn);
+    expect(
+      screen.getByRole("link", {
+        name: /Marketing.*Disponible desde el plan Empresa/i,
+      }),
+    ).toHaveAttribute("href", "/dashboard/marketing");
+
+    // Colapsar la barra lateral
+    const collapseBtn = screen.getByRole("button", {
+      name: /Contraer menú/i,
+    });
+    fireEvent.click(collapseBtn);
+
+    // En el rail colapsado, el módulo raíz bloqueado (Reportes) y el grupo Crecimiento siguen visibles
+    const collapsedReportesLink = screen.getByRole("link", {
+      name: /Reportes.*Disponible desde el plan Crece/i,
+    });
+    expect(collapsedReportesLink).toHaveAttribute(
+      "href",
+      "/dashboard/reportes",
+    );
+    expect(collapsedReportesLink).toHaveAttribute(
+      "title",
+      "Disponible desde el plan Crece",
+    );
+    expect(
+      screen.getByRole("button", { name: /Crecimiento/i }),
+    ).toBeInTheDocument();
   });
 });

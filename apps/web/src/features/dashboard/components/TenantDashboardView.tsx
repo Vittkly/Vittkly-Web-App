@@ -159,6 +159,9 @@ export function TenantDashboardView({
   ).length;
   const canQuotations = !allowedSet || allowedSet.has("cotizaciones");
   const canReports = !allowedSet || allowedSet.has("reportes");
+  const canPostVenta = !allowedSet || allowedSet.has("post_venta");
+  const canRentabilidad = !allowedSet || allowedSet.has("rentabilidad");
+  const canCalendar = !allowedSet || allowedSet.has("calendario");
 
   const toggleAvisoDone = (id: number) => {
     setDoneAvisos((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -615,17 +618,19 @@ export function TenantDashboardView({
         </div>
 
         {/* KPI 8 */}
-        <div className="border-line bg-surface-raised/80 hover:bg-surface-raised flex flex-col gap-1 rounded-xl border p-3.5 transition-colors">
-          <span className="text-ink-muted text-[10px] font-bold tracking-wider uppercase">
-            NPS
-          </span>
-          <b className="text-success-ink font-mono text-xl leading-tight font-extrabold tabular-nums">
-            +100
-          </b>
-          <small className="text-ink-muted flex flex-wrap items-center gap-1.5 text-[11px]">
-            <span>2 encuesta(s)</span>
-          </small>
-        </div>
+        {canPostVenta ? (
+          <div className="border-line bg-surface-raised/80 hover:bg-surface-raised flex flex-col gap-1 rounded-xl border p-3.5 transition-colors">
+            <span className="text-ink-muted text-[10px] font-bold tracking-wider uppercase">
+              NPS
+            </span>
+            <b className="text-success-ink font-mono text-xl leading-tight font-extrabold tabular-nums">
+              +100
+            </b>
+            <small className="text-ink-muted flex flex-wrap items-center gap-1.5 text-[11px]">
+              <span>2 encuesta(s)</span>
+            </small>
+          </div>
+        ) : null}
       </div>
 
       {/* ========================================================
@@ -872,171 +877,187 @@ export function TenantDashboardView({
       {/* ========================================================
           5. SECCIÓN: RENTABILIDAD
          ======================================================== */}
-      <div className="my-1 flex items-center gap-3">
-        <span className="text-ink-muted text-xs font-extrabold tracking-widest uppercase">
-          Rentabilidad
-        </span>
-        <div className="bg-line h-px flex-1" />
-      </div>
+      {canRentabilidad ? (
+        <>
+          <div className="my-1 flex items-center gap-3">
+            <span className="text-ink-muted text-xs font-extrabold tracking-widest uppercase">
+              Rentabilidad
+            </span>
+            <div className="bg-line h-px flex-1" />
+          </div>
 
-      <div className="mb-1 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-        <div className="border-line bg-surface-sunken/80 flex flex-col gap-1 rounded-xl border p-3">
-          <span className="text-ink-muted text-[10px] font-bold tracking-wider uppercase">
-            Margen bruto promedio
-          </span>
-          <b className="text-success-ink font-mono text-xl font-extrabold tabular-nums">
-            44.2%
-          </b>
-          <small className="text-ink-muted text-[10px]">Objetivo: 40%</small>
-        </div>
-        <div className="border-line bg-surface-sunken/80 flex flex-col gap-1 rounded-xl border p-3">
-          <span className="text-ink-muted text-[10px] font-bold tracking-wider uppercase">
-            Utilidad estimada
-          </span>
-          <b className="text-ink font-mono text-xl font-extrabold tabular-nums">
-            S/ 6,563.70
-          </b>
-          <small className="text-ink-muted text-[10px]">En el período</small>
-        </div>
-        <div className="border-line bg-surface-sunken/80 flex flex-col gap-1 rounded-xl border p-3">
-          <span className="text-ink-muted text-[10px] font-bold tracking-wider uppercase">
-            Costo directo total
-          </span>
-          <b className="text-ink font-mono text-xl font-extrabold tabular-nums">
-            S/ 8,286.30
-          </b>
-          <small className="text-ink-muted text-[10px]">
-            Mano de obra e insumos
-          </small>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        {/* Margen por servicio */}
-        <div className="border-line bg-surface-raised flex flex-col gap-3 rounded-2xl border p-5 shadow-xs">
-          <div className="border-line flex items-baseline justify-between gap-2 border-b pb-2.5">
-            <div>
-              <h2 className="text-ink font-sans text-base font-bold tracking-tight">
-                Margen por servicio
-              </h2>
-              <p className="text-ink-muted text-xs">
-                Qué servicios dejan utilidad. Objetivo: 40% · ordenado por
-                ingreso.
-              </p>
+          <div className="mb-1 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+            <div className="border-line bg-surface-sunken/80 flex flex-col gap-1 rounded-xl border p-3">
+              <span className="text-ink-muted text-[10px] font-bold tracking-wider uppercase">
+                Margen bruto promedio
+              </span>
+              <b className="text-success-ink font-mono text-xl font-extrabold tabular-nums">
+                44.2%
+              </b>
+              <small className="text-ink-muted text-[10px]">
+                Objetivo: 40%
+              </small>
             </div>
-            <Link
-              href="/dashboard/rentabilidad"
-              className="text-primary-ink shrink-0 text-xs font-bold hover:underline"
-            >
-              Ver análisis completo ›
-            </Link>
+            <div className="border-line bg-surface-sunken/80 flex flex-col gap-1 rounded-xl border p-3">
+              <span className="text-ink-muted text-[10px] font-bold tracking-wider uppercase">
+                Utilidad estimada
+              </span>
+              <b className="text-ink font-mono text-xl font-extrabold tabular-nums">
+                S/ 6,563.70
+              </b>
+              <small className="text-ink-muted text-[10px]">
+                En el período
+              </small>
+            </div>
+            <div className="border-line bg-surface-sunken/80 flex flex-col gap-1 rounded-xl border p-3">
+              <span className="text-ink-muted text-[10px] font-bold tracking-wider uppercase">
+                Costo directo total
+              </span>
+              <b className="text-ink font-mono text-xl font-extrabold tabular-nums">
+                S/ 8,286.30
+              </b>
+              <small className="text-ink-muted text-[10px]">
+                Mano de obra e insumos
+              </small>
+            </div>
           </div>
 
-          <div className="flex flex-col gap-3 text-xs">
-            {[
-              {
-                name: "Limpieza profunda de tapiz",
-                margin: "56%",
-                width: "56%",
-                sub: "Ingreso S/ 4,200 · utilidad S/ 2,352 · 8 trabajos",
-              },
-              {
-                name: "Lavado y desinfección de colchones",
-                margin: "48%",
-                width: "48%",
-                sub: "Ingreso S/ 3,150 · utilidad S/ 1,512 · 6 trabajos",
-              },
-              {
-                name: "Tratamiento y lavado de alfombras",
-                margin: "42%",
-                width: "42%",
-                sub: "Ingreso S/ 2,800 · utilidad S/ 1,176 · 5 trabajos",
-              },
-              {
-                name: "Lavado de muebles en cuero",
-                margin: "38%",
-                width: "38%",
-                sub: "Ingreso S/ 2,100 · utilidad S/ 798 · 3 trabajos",
-              },
-              {
-                name: "Desinfección y nebulización",
-                margin: "35%",
-                width: "35%",
-                sub: "Ingreso S/ 1,600 · utilidad S/ 560 · 2 trabajos",
-              },
-            ].map((s) => (
-              <div key={s.name} className="flex flex-col gap-1">
-                <div className="flex items-center justify-between">
-                  <span className="text-ink truncate font-semibold">
-                    {s.name}
-                  </span>
-                  <b className="text-ink font-mono tabular-nums">{s.margin}</b>
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+            {/* Margen por servicio */}
+            <div className="border-line bg-surface-raised flex flex-col gap-3 rounded-2xl border p-5 shadow-xs">
+              <div className="border-line flex items-baseline justify-between gap-2 border-b pb-2.5">
+                <div>
+                  <h2 className="text-ink font-sans text-base font-bold tracking-tight">
+                    Margen por servicio
+                  </h2>
+                  <p className="text-ink-muted text-xs">
+                    Qué servicios dejan utilidad. Objetivo: 40% · ordenado por
+                    ingreso.
+                  </p>
                 </div>
-                <div className="bg-surface-sunken h-2 w-full overflow-hidden rounded-full">
+                <Link
+                  href="/dashboard/rentabilidad"
+                  className="text-primary-ink shrink-0 text-xs font-bold hover:underline"
+                >
+                  Ver análisis completo ›
+                </Link>
+              </div>
+
+              <div className="flex flex-col gap-3 text-xs">
+                {[
+                  {
+                    name: "Limpieza profunda de tapiz",
+                    margin: "56%",
+                    width: "56%",
+                    sub: "Ingreso S/ 4,200 · utilidad S/ 2,352 · 8 trabajos",
+                  },
+                  {
+                    name: "Lavado y desinfección de colchones",
+                    margin: "48%",
+                    width: "48%",
+                    sub: "Ingreso S/ 3,150 · utilidad S/ 1,512 · 6 trabajos",
+                  },
+                  {
+                    name: "Tratamiento y lavado de alfombras",
+                    margin: "42%",
+                    width: "42%",
+                    sub: "Ingreso S/ 2,800 · utilidad S/ 1,176 · 5 trabajos",
+                  },
+                  {
+                    name: "Lavado de muebles en cuero",
+                    margin: "38%",
+                    width: "38%",
+                    sub: "Ingreso S/ 2,100 · utilidad S/ 798 · 3 trabajos",
+                  },
+                  {
+                    name: "Desinfección y nebulización",
+                    margin: "35%",
+                    width: "35%",
+                    sub: "Ingreso S/ 1,600 · utilidad S/ 560 · 2 trabajos",
+                  },
+                ].map((s) => (
+                  <div key={s.name} className="flex flex-col gap-1">
+                    <div className="flex items-center justify-between">
+                      <span className="text-ink truncate font-semibold">
+                        {s.name}
+                      </span>
+                      <b className="text-ink font-mono tabular-nums">
+                        {s.margin}
+                      </b>
+                    </div>
+                    <div className="bg-surface-sunken h-2 w-full overflow-hidden rounded-full">
+                      <div
+                        style={{ width: s.width }}
+                        className="bg-primary h-full rounded-full transition-all"
+                      />
+                    </div>
+                    <small className="text-ink-muted text-[11px]">
+                      {s.sub}
+                    </small>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Menor margen */}
+            <div className="border-line bg-surface-raised flex flex-col gap-3 rounded-2xl border p-5 shadow-xs">
+              <div className="border-line border-b pb-2.5">
+                <h2 className="text-ink font-sans text-base font-bold tracking-tight">
+                  Menor margen
+                </h2>
+                <p className="text-ink-muted text-xs">
+                  Los trabajos que menos dejaron.
+                </p>
+              </div>
+
+              <div className="flex flex-col gap-2.5 text-xs">
+                {[
+                  {
+                    client: "Mantenimiento industrial Surco",
+                    date: "14 abr · OT-1039",
+                    margin: "28%",
+                    profit: "S/ 320",
+                  },
+                  {
+                    client: "Limpieza post-obra Miraflores",
+                    date: "08 abr · OT-1034",
+                    margin: "31%",
+                    profit: "S/ 410",
+                  },
+                  {
+                    client: "Lavado tapicería San Borja",
+                    date: "02 abr · OT-1029",
+                    margin: "33%",
+                    profit: "S/ 290",
+                  },
+                ].map((t) => (
                   <div
-                    style={{ width: s.width }}
-                    className="bg-primary h-full rounded-full transition-all"
-                  />
-                </div>
-                <small className="text-ink-muted text-[11px]">{s.sub}</small>
+                    key={t.client}
+                    className="bg-surface-sunken border-line flex items-center justify-between gap-2 rounded-xl border p-2.5"
+                  >
+                    <div className="flex min-w-0 flex-col">
+                      <b className="text-ink truncate font-semibold">
+                        {t.client}
+                      </b>
+                      <small className="text-ink-muted text-[11px]">
+                        {t.date}
+                      </small>
+                    </div>
+                    <div className="flex shrink-0 flex-col items-end">
+                      <span className="bg-warning-soft text-warning-ink border-warning/30 rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-bold">
+                        {t.margin}
+                      </span>
+                      <small className="text-ink-muted font-mono text-[10px] tabular-nums">
+                        {t.profit}
+                      </small>
+                    </div>
+                  </div>
+                ))}
               </div>
-            ))}
+            </div>
           </div>
-        </div>
-
-        {/* Menor margen */}
-        <div className="border-line bg-surface-raised flex flex-col gap-3 rounded-2xl border p-5 shadow-xs">
-          <div className="border-line border-b pb-2.5">
-            <h2 className="text-ink font-sans text-base font-bold tracking-tight">
-              Menor margen
-            </h2>
-            <p className="text-ink-muted text-xs">
-              Los trabajos que menos dejaron.
-            </p>
-          </div>
-
-          <div className="flex flex-col gap-2.5 text-xs">
-            {[
-              {
-                client: "Mantenimiento industrial Surco",
-                date: "14 abr · OT-1039",
-                margin: "28%",
-                profit: "S/ 320",
-              },
-              {
-                client: "Limpieza post-obra Miraflores",
-                date: "08 abr · OT-1034",
-                margin: "31%",
-                profit: "S/ 410",
-              },
-              {
-                client: "Lavado tapicería San Borja",
-                date: "02 abr · OT-1029",
-                margin: "33%",
-                profit: "S/ 290",
-              },
-            ].map((t) => (
-              <div
-                key={t.client}
-                className="bg-surface-sunken border-line flex items-center justify-between gap-2 rounded-xl border p-2.5"
-              >
-                <div className="flex min-w-0 flex-col">
-                  <b className="text-ink truncate font-semibold">{t.client}</b>
-                  <small className="text-ink-muted text-[11px]">{t.date}</small>
-                </div>
-                <div className="flex shrink-0 flex-col items-end">
-                  <span className="bg-warning-soft text-warning-ink border-warning/30 rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-bold">
-                    {t.margin}
-                  </span>
-                  <small className="text-ink-muted font-mono text-[10px] tabular-nums">
-                    {t.profit}
-                  </small>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
+        </>
+      ) : null}
 
       {/* ========================================================
           6. SECCIÓN: SERVICIOS Y PRECIOS
@@ -1508,12 +1529,14 @@ export function TenantDashboardView({
               4 servicio(s) programado(s).
             </p>
           </div>
-          <Link
-            href="/dashboard/calendario"
-            className="border-line bg-surface-sunken hover:bg-surface-raised text-ink shrink-0 rounded-xl border px-3 py-1.5 text-xs font-bold shadow-2xs transition-colors"
-          >
-            Ver calendario
-          </Link>
+          {canCalendar ? (
+            <Link
+              href="/dashboard/calendario"
+              className="border-line bg-surface-sunken hover:bg-surface-raised text-ink shrink-0 rounded-xl border px-3 py-1.5 text-xs font-bold shadow-2xs transition-colors"
+            >
+              Ver calendario
+            </Link>
+          ) : null}
         </div>
 
         <div className="divide-line flex flex-col divide-y text-xs">

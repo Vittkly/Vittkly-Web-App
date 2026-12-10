@@ -109,12 +109,18 @@ describe("DashboardHeader", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("incluye el selector de tema claro/oscuro en la cabecera", () => {
+  it("incluye el selector de tema claro/oscuro y el acceso a Comunidad con ícono de foco", () => {
     render(<DashboardHeader />);
     const toggle = screen.getByRole("button", {
       name: /Cambiar a modo oscuro/i,
     });
     fireEvent.click(toggle);
     expect(mockSetTheme).toHaveBeenCalledWith("dark");
+
+    const comunidadLink = screen.getByRole("link", { name: "Comunidad" });
+    expect(comunidadLink).toHaveAttribute("href", "/dashboard/comunidad");
+    expect(
+      screen.queryByRole("link", { name: "Accesos y perfil de usuario" }),
+    ).not.toBeInTheDocument();
   });
 });
