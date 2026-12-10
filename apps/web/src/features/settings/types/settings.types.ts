@@ -40,6 +40,7 @@ export interface TeamMember {
   accesoWeb: boolean;
   accesoApp: boolean;
   accessScope: AccessScope;
+  has2fa?: boolean;
   accessLabel: AccessLabel;
   accessMethods: AuthMethod[];
   status: MemberStatus;
@@ -376,6 +377,7 @@ export function mapAccessLabelToFlags(label: AccessLabel): {
   accesoWeb: boolean;
   accesoApp: boolean;
   accessScope: AccessScope;
+  has2fa?: boolean;
 } {
   if (label === "Solo web") {
     return { accesoWeb: true, accesoApp: false, accessScope: "web" };
@@ -589,6 +591,15 @@ export const SETTINGS_SUBMODULES: SettingsSubmodule[] = [
     categoryLabel: "CUENTA VITTKLY",
     description:
       "Suscripción activa, licencias de técnicos, almacenamiento y facturación SaaS.",
+  },
+  {
+    slug: "seguridad",
+    name: "Seguridad",
+    code: "CFG-SEG",
+    category: "cuenta",
+    categoryLabel: "CUENTA VITTKLY",
+    description:
+      "Verificación en 2 pasos (TOTP) y cierre de sesiones en todos los dispositivos.",
   },
 ];
 

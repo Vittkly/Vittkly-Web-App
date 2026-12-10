@@ -1,6 +1,7 @@
 import React from "react";
 import { redirect } from "next/navigation";
 import { resolveActiveOrganization } from "@/features/tenants/services/tenants.service";
+import { SecuritySettingsCard } from "@/features/auth/components/SecuritySettingsCard";
 import {
   CompanySettingsForm,
   getCompanySettingsBundle,
@@ -52,6 +53,21 @@ export default async function SettingsSectionPage({
         companyName={active.name}
         initialTab={parseUsersProfilesTab(resolvedSearchParams?.tab)}
       />
+    );
+  }
+
+  // 3. MÓDULO ACTIVO: Seguridad (2FA y cierre de sesiones)
+  if (sectionSlug === "seguridad") {
+    return (
+      <div className="flex flex-1 flex-col gap-6 p-5 sm:p-7">
+        <div className="space-y-1">
+          <h1 className="text-ink text-xl font-bold">Seguridad</h1>
+          <p className="text-ink-muted text-sm">
+            Verificación en 2 pasos y cierre de sesiones abiertas
+          </p>
+        </div>
+        <SecuritySettingsCard />
+      </div>
     );
   }
 

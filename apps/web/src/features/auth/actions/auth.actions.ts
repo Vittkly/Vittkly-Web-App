@@ -223,6 +223,12 @@ export async function loginAction(
     console.warn("[Vittkly Auth] Advertencia verificando membresías:", memErr);
   }
 
+  const { data: aalData } =
+    await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+  if (aalData?.nextLevel === "aal2" && aalData.currentLevel !== "aal2") {
+    redirect("/verificar-2fa");
+  }
+
   revalidatePath("/", "layout");
   redirect(
     (await initializeOrganizationContext()) === "ready"
@@ -384,6 +390,17 @@ export async function registerAction(
 export async function logoutAction(): Promise<void> {
   const supabase = await createServerClient();
   await supabase.auth.signOut();
+  await clearActiveOrganizationCookie();
+  revalidatePath("/", "layout");
+  redirect("/login");
+}
+
+/**
+ * Server Action: Cerrar sesión en todos los dispositivos (scope global).
+ */
+export async function logoutAllDevicesAction(): Promise<void> {
+  const supabase = await createServerClient();
+  await supabase.auth.signOut({ scope: "global" });
   await clearActiveOrganizationCookie();
   revalidatePath("/", "layout");
   redirect("/login");
@@ -778,6 +795,12 @@ export async function redeemInvitationAction(
             : "No se pudo validar el código de invitación VK-XXXX-XXXX.",
       };
     }
+  }
+
+  const { data: aalData } =
+    await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+  if (aalData?.nextLevel === "aal2" && aalData.currentLevel !== "aal2") {
+    redirect("/verificar-2fa");
   }
 
   revalidatePath("/", "layout");

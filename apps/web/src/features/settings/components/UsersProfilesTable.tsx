@@ -374,16 +374,19 @@ export function UsersProfilesTable({
                 <th scope="col" className="px-4 py-3">
                   PERSONA
                 </th>
-                <th scope="col" className="px-4 py-3">
+                <th scope="col" className="py-3 pr-20 pl-4 text-center">
                   PERFIL
                 </th>
-                <th scope="col" className="px-4 py-3">
+                <th scope="col" className="px-4 py-3 text-center">
                   ACCESO
                 </th>
-                <th scope="col" className="px-4 py-3">
+                <th scope="col" className="px-4 py-3 text-center">
                   ESTADO
                 </th>
-                <th scope="col" className="px-4 py-3 text-right">
+                <th scope="col" className="px-4 py-3 text-center">
+                  2FA
+                </th>
+                <th scope="col" className="px-4 py-3 text-center">
                   ACCIONES
                 </th>
               </tr>
@@ -391,7 +394,7 @@ export function UsersProfilesTable({
             <tbody className="divide-line divide-y">
               {filteredMembers.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="p-8 text-center">
+                  <td colSpan={6} className="p-8 text-center">
                     <div className="flex flex-col items-center gap-2">
                       <p className="text-ink font-semibold">
                         No se encontraron personas en este filtro
@@ -556,7 +559,7 @@ export function UsersProfilesTable({
                       </td>
 
                       {/* 4. ESTADO */}
-                      <td className="px-4 py-3.5 whitespace-nowrap">
+                      <td className="px-4 py-3.5 text-center whitespace-nowrap">
                         {member.status === "active" ? (
                           <span className="bg-success-soft text-success-ink border-success/30 rounded-pill inline-flex items-center gap-1.5 border px-2.5 py-0.5 text-xs font-bold">
                             <span className="bg-success h-1.5 w-1.5 rounded-full" />
@@ -580,8 +583,22 @@ export function UsersProfilesTable({
                         )}
                       </td>
 
+                      {/* 4.5. 2FA */}
+                      <td className="px-4 py-3.5 text-center whitespace-nowrap">
+                        {member.has2fa ? (
+                          <span className="bg-success-soft text-success-ink border-success/30 rounded-pill inline-flex items-center gap-1.5 border px-2.5 py-0.5 text-xs font-bold">
+                            <span className="bg-success h-1.5 w-1.5 rounded-full" />
+                            <span>Activo</span>
+                          </span>
+                        ) : (
+                          <span className="border-line text-ink-muted rounded-pill inline-flex items-center gap-1.5 border px-2.5 py-0.5 text-xs font-medium">
+                            <span>Inactivo</span>
+                          </span>
+                        )}
+                      </td>
+
                       {/* 5. ACCIONES (Guardar dinámico, Editar, ...) */}
-                      <td className="relative px-4 py-3.5 text-right whitespace-nowrap">
+                      <td className="relative px-4 py-3.5 text-center whitespace-nowrap">
                         <div className="inline-flex items-center justify-end gap-1.5">
                           {/* Botón Guardar: oculto por defecto, solo visible cuando hay cambio en Perfil o Acceso */}
                           {isRowDirty && (

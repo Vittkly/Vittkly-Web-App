@@ -104,6 +104,12 @@ export async function resolveAuthCallbackRedirect(
       );
     }
 
+    const { data: aalData } =
+      await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (aalData?.nextLevel === "aal2" && aalData.currentLevel !== "aal2") {
+      return "/verificar-2fa";
+    }
+
     return resolvePostAuthDestination({
       from: entryOrigin,
       next,

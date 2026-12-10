@@ -1447,6 +1447,38 @@ export const getUsersProfilesBundle = cache(
       }
     }
 
+    // Consultar estado de 2FA (TOTP verificado) para los miembros con usuario
+    const memberUserIds = Array.from(
+      new Set(
+        members
+          .filter((m) => m.sourceType === "membresia" && Boolean(m.userId))
+          .map((m) => m.userId),
+      ),
+    );
+    if (memberUserIds.length > 0) {
+      try {
+        const { data: twoFaRows } = await supabase.rpc(
+          "usuarios_con_2fa" as never,
+          { p_user_ids: memberUserIds } as never,
+        );
+        const twoFaMap = new Map<string, boolean>(
+          (
+            (twoFaRows as Array<{
+              user_id: string;
+              tiene_2fa: boolean;
+            }> | null) ?? []
+          ).map((r) => [r.user_id, Boolean(r.tiene_2fa)]),
+        );
+        for (const m of members) {
+          if (m.sourceType === "membresia") {
+            m.has2fa = twoFaMap.get(m.userId) ?? false;
+          }
+        }
+      } catch (err) {
+        console.warn("[users-profiles] No se pudo consultar estado 2FA:", err);
+      }
+    }
+
     // Construir tarjetas de perfiles de la empresa
     const profiles: CompanyProfile[] = (rawProfiles ?? []).map((p) => {
       const permRows = (rawPerfilPermisos ?? []).filter(
