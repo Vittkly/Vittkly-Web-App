@@ -24,6 +24,7 @@ export type ModulePageResolution =
       moduleName: string;
       moduleShortHeaderCode: string;
       moduleDescription: string;
+      breadcrumb?: string;
       requiredPlanCode: PlanCode;
       requiredPlanName: string;
       backHref: string;
@@ -34,6 +35,7 @@ export type ModulePageResolution =
       moduleName: string;
       moduleDescription: string;
       moduleShortHeaderCode: string;
+      breadcrumb?: string;
       groupName: string;
       backHref: string;
     };
@@ -112,6 +114,10 @@ export async function resolveDynamicModulePage(
   const backHref = context.allowedModules.includes("dashboard")
     ? "/dashboard"
     : firstAllowed;
+  const breadcrumb =
+    moduleMeta.process === "root"
+      ? undefined
+      : `${moduleMeta.processLabel} › ${moduleMeta.label}`;
 
   if (lockedModule && !isAllowed) {
     await scheduleModuleLockLog(empresaId, moduleMeta.code);
@@ -134,6 +140,7 @@ export async function resolveDynamicModulePage(
       moduleName: moduleMeta.label,
       moduleShortHeaderCode: moduleMeta.shortHeaderCode,
       moduleDescription: lockedModule.description || moduleMeta.description,
+      breadcrumb,
       requiredPlanCode: lockedModule.minPlan,
       requiredPlanName,
       backHref,
@@ -146,6 +153,7 @@ export async function resolveDynamicModulePage(
     moduleName: moduleMeta.label,
     moduleDescription: moduleMeta.description,
     moduleShortHeaderCode: moduleMeta.shortHeaderCode,
+    breadcrumb,
     groupName: moduleMeta.processLabel,
     backHref,
   };

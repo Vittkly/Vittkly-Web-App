@@ -33,6 +33,8 @@ interface MockContextOptions {
   cuentasError?: { message: string } | null;
   perfilCodigo?: string;
   permisos?: Array<{ permiso_codigo: string; alcance: string | null }>;
+  modeloOperacion?: string | null;
+  dbModuloOverrides?: Record<string, { disponible: boolean }>;
 }
 
 function setupSupabaseMock(opts: MockContextOptions = {}) {
@@ -47,6 +49,8 @@ function setupSupabaseMock(opts: MockContextOptions = {}) {
     cuentasError = null,
     perfilCodigo = "admin",
     permisos = [],
+    modeloOperacion = "ambos",
+    dbModuloOverrides = {},
   } = opts;
 
   mockGetUser.mockResolvedValue({
@@ -105,7 +109,7 @@ function setupSupabaseMock(opts: MockContextOptions = {}) {
                     razon_social: "Empresa Test SAC",
                     nombre_comercial: "Empresa Test",
                     ruc: "20123456789",
-                    modelo_operacion: "ambos",
+                    modelo_operacion: modeloOperacion,
                     moneda: "PEN",
                     pais: "PE",
                     activa: true,
@@ -194,7 +198,19 @@ function setupSupabaseMock(opts: MockContextOptions = {}) {
       return {
         select: () => ({
           order: async () => ({
-            data: [],
+            data:
+              Object.keys(dbModuloOverrides).length > 0
+                ? CANONICAL_MODULES.map((m) => ({
+                    codigo: m.code,
+                    nombre: m.label,
+                    grupo: m.process === "root" ? "sin_grupo" : m.process,
+                    modelo: m.modelo,
+                    etapa: 1,
+                    disponible:
+                      dbModuloOverrides[m.code]?.disponible ?? !m.isPronto,
+                    orden: m.orden,
+                  }))
+                : [],
           }),
         }),
       };
@@ -421,5 +437,126 @@ describe("modules.service — VIT-43 plan & trial access", () => {
 
     const ownerCtx = await getDashboardContext();
     expect(ownerCtx?.globalCapabilities.canManagePlan).toBe(true);
+  });
+});
+
+describe("modules.service — VIT-46 modelo_operacion y módulos Pronto", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("filtra módulos según modelo_operacion = 'visita' (oculta contratos, calidad, valorizaciones)", async () => {
+    setupSupabaseMock({
+      estado: "prueba",
+      pruebaHasta: new Date(
+        Date.now() + 10 * 24 * 60 * 60 * 1000,
+      ).toISOString(),
+      esPropietario: true,
+      modeloOperacion: "visita",
+    });
+
+    const ctx = await getDashboardContext();
+    expect(ctx).not.toBeNull();
+    expect(ctx?.allowedModules).toContain("post_venta");
+    expect(ctx?.allowedModules).toContain("marketing");
+    expect(ctx?.allowedModules).toContain("sitio_web_reservas");
+    expect(ctx?.allowedModules).toContain("ocurrencias");
+    expect(ctx?.allowedModules).not.toContain("contratos");
+    expect(ctx?.allowedModules).not.toContain("calidad");
+    expect(ctx?.allowedModules).not.toContain("valorizaciones");
+  });
+
+  it("filtra módulos según modelo_operacion = 'contrato' (oculta post_venta, marketing, sitio_web_reservas)", async () => {
+    setupSupabaseMock({
+      estado: "prueba",
+      pruebaHasta: new Date(
+        Date.now() + 10 * 24 * 60 * 60 * 1000,
+      ).toISOString(),
+      esPropietario: true,
+      modeloOperacion: "contrato",
+    });
+
+    const ctx = await getDashboardContext();
+    expect(ctx).not.toBeNull();
+    expect(ctx?.allowedModules).toContain("contratos");
+    expect(ctx?.allowedModules).toContain("calidad");
+    expect(ctx?.allowedModules).toContain("valorizaciones");
+    expect(ctx?.allowedModules).not.toContain("post_venta");
+    expect(ctx?.allowedModules).not.toContain("marketing");
+    expect(ctx?.allowedModules).not.toContain("sitio_web_reservas");
+  });
+
+  it("muestra todos los módulos cuando modelo_operacion es 'ambos' o null", async () => {
+    for (const modelo of ["ambos", null]) {
+      setupSupabaseMock({
+        estado: "prueba",
+        pruebaHasta: new Date(
+          Date.now() + 10 * 24 * 60 * 60 * 1000,
+        ).toISOString(),
+        esPropietario: true,
+        modeloOperacion: modelo,
+      });
+
+      const ctx = await getDashboardContext();
+      expect(ctx?.allowedModules).toHaveLength(CANONICAL_MODULES.length);
+    }
+  });
+
+  it("oculta módulos Pronto completamente para perfiles no-admin incluso si tienen permiso o están bloqueados por plan", async () => {
+    setupSupabaseMock({
+      estado: "activa",
+      pruebaHasta: null,
+      planCodigo: "inicia",
+      planModulos: getPlanModuleCodes("inicia"),
+      esPropietario: false,
+      perfilCodigo: "operaciones",
+      modeloOperacion: "ambos",
+      permisos: [
+        { permiso_codigo: "trabajos.ver", alcance: "todas" },
+        { permiso_codigo: "ocurrencias.ver", alcance: "todas" },
+        { permiso_codigo: "contratos.ver", alcance: "todas" },
+        { permiso_codigo: "calidad.ver", alcance: "todas" },
+        { permiso_codigo: "valorizaciones.ver", alcance: "todas" },
+        { permiso_codigo: "personal.ver", alcance: "todas" },
+      ],
+    });
+
+    const ctx = await getDashboardContext();
+    expect(ctx).not.toBeNull();
+    expect(ctx?.allowedModules).toEqual(["trabajos"]);
+
+    const lockedCodes = ctx?.planLockedModules.map((m) => m.codigo) ?? [];
+    expect(lockedCodes).not.toContain("contratos");
+    expect(lockedCodes).not.toContain("calidad");
+    expect(lockedCodes).not.toContain("valorizaciones");
+    expect(lockedCodes).not.toContain("ocurrencias");
+    expect(lockedCodes).not.toContain("personal");
+
+    const restrictedCodes =
+      ctx?.roleRestrictedModules.map((m) => m.codigo) ?? [];
+    expect(restrictedCodes).toContain("ocurrencias");
+    expect(restrictedCodes).toContain("contratos");
+    expect(restrictedCodes).toContain("calidad");
+    expect(restrictedCodes).toContain("valorizaciones");
+    expect(restrictedCodes).toContain("personal");
+  });
+
+  it("mantiene módulos no-Pronto como 'trabajos' visibles para no-admin aunque dbRow.disponible sea false", async () => {
+    setupSupabaseMock({
+      estado: "activa",
+      pruebaHasta: null,
+      planCodigo: "inicia",
+      planModulos: getPlanModuleCodes("inicia"),
+      esPropietario: false,
+      perfilCodigo: "operaciones",
+      permisos: [{ permiso_codigo: "trabajos.ver", alcance: "todas" }],
+      dbModuloOverrides: {
+        trabajos: { disponible: false },
+      },
+    });
+
+    const ctx = await getDashboardContext();
+    expect(ctx).not.toBeNull();
+    expect(ctx?.allowedModules).toContain("trabajos");
   });
 });

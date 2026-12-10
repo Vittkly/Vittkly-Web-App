@@ -4,6 +4,7 @@ import {
   CANONICAL_MODULES,
   getRequiredPlanBadgeLabel,
   getRequiredPlanTooltip,
+  isModuleVisibleForOperationModel,
   isTenantAdminRole,
   normalizeModuleCodesToCanonical,
   type CanonicalModuleCode,
@@ -122,13 +123,7 @@ const CANONICAL_DB_FALLBACK: Database["public"]["Tables"]["modulos"]["Row"][] =
           ? "reportes"
           : "sin_grupo"
         : m.process,
-    modelo:
-      m.code === "cotizaciones" ||
-      m.code === "post_venta" ||
-      m.code === "marketing" ||
-      m.code === "sitio_web_reservas"
-        ? "visita"
-        : "comun",
+    modelo: m.modelo,
     etapa: m.minPlan === "inicia" ? 1 : m.minPlan === "crece" ? 2 : 3,
     disponible: !m.isPronto,
     orden: m.orden,
@@ -487,6 +482,15 @@ export async function getDashboardContext(
   }> = [];
 
   for (const modMeta of CANONICAL_MODULES) {
+    if (
+      !isModuleVisibleForOperationModel(
+        modMeta.modelo,
+        activeEmpresa.modelo_operacion,
+      )
+    ) {
+      continue;
+    }
+
     const dbRow = dbModuloByCode.get(modMeta.code);
     const grupo =
       modMeta.process === "root"
@@ -494,6 +498,16 @@ export async function getDashboardContext(
           ? "reportes"
           : "sin_grupo"
         : modMeta.process;
+    const isProntoModule = Boolean(modMeta.isPronto);
+
+    if (isProntoModule && !isAdmin) {
+      roleRestrictedModules.push({
+        codigo: modMeta.code,
+        nombre: modMeta.label,
+        grupo,
+      });
+      continue;
+    }
 
     const isAllowedByPlan = allowedByPlanSet.has(modMeta.code);
     const hasViewPermission = isAdmin || profileAllowedSet.has(modMeta.code);

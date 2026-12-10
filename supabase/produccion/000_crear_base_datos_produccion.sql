@@ -972,6 +972,14 @@ create index bloqueos_modulo_empresa_creado_idx on public.bloqueos_modulo (empre
 create index bloqueos_modulo_usuario_idx on public.bloqueos_modulo (usuario_id);
 create index bloqueos_modulo_dedupe_idx on public.bloqueos_modulo (empresa_id, usuario_id, modulo_codigo, creado_en desc);
 
+-- 3.27 preferencias_usuario (VIT-46)
+create table public.preferencias_usuario (
+  usuario_id      uuid primary key references public.usuarios(id) on delete cascade,
+  menu_contraido  boolean not null default false,
+  grupos_abiertos jsonb not null default '{}'::jsonb,
+  actualizado_en  timestamptz not null default now()
+);
+
 -- ---------------------------------------------------------------------
 -- 4. Funciones de autorización, negocio y triggers
 -- ---------------------------------------------------------------------
@@ -4102,6 +4110,7 @@ grant select, insert, update, delete on
   public.respuestas_formulario, public.evidencias_orden, public.registros_tiempo
 to authenticated;
 grant select on public.bloqueos_modulo to authenticated;
+grant select, insert, update, delete on public.preferencias_usuario to authenticated;
 
 -- Inmutabilidad total sobre public.auditoria (incluyendo service_role)
 revoke insert, update, delete, truncate on table public.auditoria from public, anon, authenticated, service_role;
@@ -4182,7 +4191,7 @@ grant execute on function public.registrar_bloqueo_modulo(uuid, text) to authent
 grant execute on function public.cambiar_plan_empresa(uuid, text, text, text) to authenticated;
 
 -- ---------------------------------------------------------------------
--- 7. ENABLE + FORCE ROW LEVEL SECURITY (26/26) y Políticas atómicas
+-- 7. ENABLE + FORCE ROW LEVEL SECURITY (27/27) y Políticas atómicas
 -- ---------------------------------------------------------------------
 do $$
 declare
@@ -4193,7 +4202,8 @@ declare
     'perfiles', 'perfil_permisos', 'membresias', 'invitaciones', 'verificaciones',
     'solicitudes_salida', 'casos_soporte', 'intentos_ingreso', 'auditoria',
     'clientes', 'ordenes_trabajo', 'plantillas_formulario',
-    'respuestas_formulario', 'evidencias_orden', 'registros_tiempo', 'bloqueos_modulo'
+    'respuestas_formulario', 'evidencias_orden', 'registros_tiempo', 'bloqueos_modulo',
+    'preferencias_usuario'
   ];
 begin
   foreach v_tabla in array v_tablas loop
@@ -4411,6 +4421,16 @@ create policy "registros_tiempo_delete" on public.registros_tiempo for delete to
 create policy "bloqueos_modulo_select_admin_staff" on public.bloqueos_modulo for select to authenticated
   using (public.es_staff() or public.puede_editar_configuracion_empresa(empresa_id));
 
+create policy "preferencias_usuario_select_own" on public.preferencias_usuario for select to authenticated
+  using (usuario_id = (select auth.uid()));
+create policy "preferencias_usuario_insert_own" on public.preferencias_usuario for insert to authenticated
+  with check (usuario_id = (select auth.uid()));
+create policy "preferencias_usuario_update_own" on public.preferencias_usuario for update to authenticated
+  using (usuario_id = (select auth.uid()))
+  with check (usuario_id = (select auth.uid()));
+create policy "preferencias_usuario_delete_own" on public.preferencias_usuario for delete to authenticated
+  using (usuario_id = (select auth.uid()));
+
 -- ---------------------------------------------------------------------
 -- 8. Catálogos oficiales de Producción (cero usuarios o tenants de prueba)
 -- ---------------------------------------------------------------------
@@ -4428,26 +4448,30 @@ on conflict (codigo) do update
       activo = excluded.activo;
 
 insert into public.modulos (codigo, nombre, grupo, modelo, etapa, disponible, orden) values
-  ('dashboard',           'Inicio',                'sin_grupo',     'comun',  1, true,  1),
-  ('calendario',          'Calendario',            'sin_grupo',     'comun',  1, false, 2),
-  ('clientes',            'Clientes',              'ventas',        'comun',  1, false, 3),
-  ('cotizaciones',        'Cotizaciones',          'ventas',        'visita', 1, false, 4),
-  ('inventario',          'Inventario',            'operacion',     'comun',  2, false, 5),
-  ('trabajos',            'Trabajos',              'operacion',     'comun',  1, false, 6),
-  ('tiempo',              'Tiempo',                'operacion',     'comun',  2, false, 7),
-  ('post_venta',          'Post venta',            'operacion',     'visita', 2, false, 8),
-  ('cobranzas',           'Cobranzas',             'finanzas',      'comun',  1, false, 9),
-  ('comprobantes',        'Comprobantes',          'finanzas',      'comun',  1, false, 10),
-  ('liquidaciones',       'Liquidaciones',         'finanzas',      'comun',  1, false, 11),
-  ('caja_bancos',         'Caja y bancos',         'finanzas',      'comun',  2, false, 12),
-  ('rentabilidad',        'Rentabilidad',          'finanzas',      'comun',  2, false, 13),
-  ('personal',            'Personal',              'equipo',        'comun',  1, false, 14),
-  ('pagos_personal',      'Pagos al personal',     'equipo',        'comun',  2, false, 15),
-  ('biblioteca_academia', 'Biblioteca y Academia', 'equipo',        'comun',  2, false, 16),
-  ('marketing',           'Marketing',             'crecimiento',   'visita', 3, false, 17),
-  ('sitio_web_reservas',  'Sitio web y reservas',  'crecimiento',   'visita', 3, false, 18),
-  ('reportes',            'Reportes',              'reportes',      'comun',  2, false, 19),
-  ('configuraciones',     'Configuraciones',       'configuracion', 'comun',  0, true,  99)
+  ('dashboard',           'Inicio',                'sin_grupo',     'comun',    1, true,  1),
+  ('calendario',          'Calendario',            'sin_grupo',     'comun',    1, false, 2),
+  ('clientes',            'Clientes',              'ventas',        'comun',    1, false, 3),
+  ('cotizaciones',        'Cotizaciones',          'ventas',        'comun',    1, false, 4),
+  ('contratos',           'Contratos',             'ventas',        'contrato', 3, false, 5),
+  ('inventario',          'Inventario',            'operacion',     'comun',    2, false, 6),
+  ('trabajos',            'Trabajos',              'operacion',     'comun',    1, false, 7),
+  ('ocurrencias',         'Ocurrencias',           'operacion',     'comun',    3, false, 8),
+  ('tiempo',              'Tiempo y asistencia',   'operacion',     'comun',    2, true,  9),
+  ('calidad',             'Calidad',               'operacion',     'contrato', 3, false, 10),
+  ('post_venta',          'Post venta',            'operacion',     'visita',   2, false, 11),
+  ('cobranzas',           'Cobranzas',             'finanzas',      'comun',    1, false, 12),
+  ('comprobantes',        'Comprobantes',          'finanzas',      'comun',    1, false, 13),
+  ('liquidaciones',       'Liquidaciones',         'finanzas',      'comun',    1, false, 14),
+  ('valorizaciones',      'Valorizaciones',        'finanzas',      'contrato', 3, false, 15),
+  ('caja_bancos',         'Caja y bancos',         'finanzas',      'comun',    2, false, 16),
+  ('rentabilidad',        'Rentabilidad',          'finanzas',      'comun',    2, false, 17),
+  ('personal',            'Personal',              'equipo',        'comun',    1, false, 18),
+  ('pagos_personal',      'Pagos al personal',     'equipo',        'comun',    2, false, 19),
+  ('biblioteca_academia', 'Biblioteca y Academia', 'equipo',        'comun',    2, false, 20),
+  ('marketing',           'Marketing',             'crecimiento',   'visita',   3, false, 21),
+  ('sitio_web_reservas',  'Sitio web y reservas',  'crecimiento',   'visita',   3, false, 22),
+  ('reportes',            'Reportes',              'reportes',      'comun',    2, false, 23),
+  ('configuraciones',     'Configuraciones',       'configuracion', 'comun',    0, true,  99)
 on conflict (codigo) do update
    set nombre = excluded.nombre, grupo = excluded.grupo, modelo = excluded.modelo,
        etapa = excluded.etapa, disponible = excluded.disponible, orden = excluded.orden;
@@ -4481,15 +4505,15 @@ on conflict (codigo) do update
 with plan_matrix(plan_codigo, modulo_codigo) as (
   values
     ('inicia','dashboard'),('inicia','calendario'),('inicia','clientes'),('inicia','cotizaciones'),
-    ('inicia','inventario'),('inicia','trabajos'),('inicia','tiempo'),
+    ('inicia','inventario'),('inicia','trabajos'),('inicia','ocurrencias'),('inicia','tiempo'),
     ('inicia','cobranzas'),('inicia','comprobantes'),('inicia','personal'),
-    ('crece','dashboard'),('crece','calendario'),('crece','clientes'),('crece','cotizaciones'),
-    ('crece','inventario'),('crece','trabajos'),('crece','tiempo'),('crece','post_venta'),
-    ('crece','cobranzas'),('crece','comprobantes'),('crece','liquidaciones'),('crece','rentabilidad'),
+    ('crece','dashboard'),('crece','calendario'),('crece','clientes'),('crece','cotizaciones'),('crece','contratos'),
+    ('crece','inventario'),('crece','trabajos'),('crece','ocurrencias'),('crece','tiempo'),('crece','calidad'),('crece','post_venta'),
+    ('crece','cobranzas'),('crece','comprobantes'),('crece','liquidaciones'),('crece','valorizaciones'),('crece','rentabilidad'),
     ('crece','personal'),('crece','pagos_personal'),('crece','biblioteca_academia'),('crece','reportes'),
-    ('empresa','dashboard'),('empresa','calendario'),('empresa','clientes'),('empresa','cotizaciones'),
-    ('empresa','inventario'),('empresa','trabajos'),('empresa','tiempo'),('empresa','post_venta'),
-    ('empresa','cobranzas'),('empresa','comprobantes'),('empresa','liquidaciones'),('empresa','caja_bancos'),
+    ('empresa','dashboard'),('empresa','calendario'),('empresa','clientes'),('empresa','cotizaciones'),('empresa','contratos'),
+    ('empresa','inventario'),('empresa','trabajos'),('empresa','ocurrencias'),('empresa','tiempo'),('empresa','calidad'),('empresa','post_venta'),
+    ('empresa','cobranzas'),('empresa','comprobantes'),('empresa','liquidaciones'),('empresa','valorizaciones'),('empresa','caja_bancos'),
     ('empresa','rentabilidad'),('empresa','personal'),('empresa','pagos_personal'),('empresa','biblioteca_academia'),
     ('empresa','marketing'),('empresa','sitio_web_reservas'),('empresa','reportes')
 )

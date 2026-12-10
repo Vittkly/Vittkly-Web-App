@@ -1234,6 +1234,36 @@ export type Database = {
           },
         ];
       };
+      preferencias_usuario: {
+        Row: {
+          actualizado_en: string;
+          grupos_abiertos: NonNullable<Json>;
+          menu_contraido: boolean;
+          usuario_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          actualizado_en?: string;
+          grupos_abiertos?: NonNullable<Json>;
+          menu_contraido?: boolean;
+          usuario_id: string;
+        };
+        Update: {
+          actualizado_en?: string;
+          grupos_abiertos?: NonNullable<Json>;
+          menu_contraido?: boolean;
+          usuario_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'preferencias_usuario_usuario_id_fkey';
+            columns: ['usuario_id'];
+            isOneToOne: true;
+            referencedRelation: 'usuarios';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       registros_tiempo: {
         Row: {
           actualizado_en: string;

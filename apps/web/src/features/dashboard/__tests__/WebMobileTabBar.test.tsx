@@ -196,4 +196,38 @@ describe("WebMobileTabBar", () => {
       within(drawer).queryByRole("link", { name: "Inventario" }),
     ).not.toBeInTheDocument();
   });
+
+  it("muestra contadores en tabs primarios y en el cajón 'Más' con targets táctiles >= 44px", () => {
+    render(
+      <WebMobileTabBar
+        allowedModules={[
+          "dashboard",
+          "calendario",
+          "trabajos",
+          "clientes",
+          "cobranzas",
+        ]}
+        moduleCounters={{ trabajos: 7, cobranzas: 3 }}
+        canAccessConfig={false}
+      />,
+    );
+
+    const nav = screen.getByRole("navigation", { name: "Navegación móvil" });
+    const trabajosTab = within(nav).getByRole("link", { name: /Trabajos/i });
+    expect(trabajosTab).toHaveTextContent("7");
+    expect(trabajosTab.className).toContain("min-h-[44px]");
+
+    const moreBtn = within(nav).getByRole("button", { name: "Más" });
+    expect(moreBtn.className).toContain("min-h-[44px]");
+    fireEvent.click(moreBtn);
+
+    const drawer = screen.getByRole("dialog", { name: "Más módulos" });
+    const cobranzasCard = within(drawer).getByRole("link", {
+      name: /Cobranzas/i,
+    });
+    expect(cobranzasCard).toHaveTextContent("3");
+    expect(
+      within(drawer).getByRole("button", { name: "Cerrar menú Más" }).className,
+    ).toContain("min-h-[44px]");
+  });
 });

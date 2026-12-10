@@ -125,4 +125,86 @@ describe("[module]/page.tsx — VIT-43", () => {
       expect.any(Object),
     );
   });
+
+  it("redirige a firstAllowed en acceso directo por URL cuando el módulo está oculto por modelo_operacion o Pronto no-admin, y permite Pronto para admin", async () => {
+    const baseCtx = {
+      user: {
+        id: "user-1",
+        nombre: "User",
+        correo: "u@v.com",
+        avatarRuta: null,
+      },
+      activePlan: {
+        id: "plan-1",
+        codigo: "empresa",
+        nombre: "Empresa",
+        estado: "activa",
+        estadoSuscripcion: "activa",
+        pruebaHasta: null,
+        usuariosIncluidos: 15,
+      },
+      activeProfile: {
+        id: "perf-1",
+        codigo: "operaciones",
+        nombre: "Operaciones",
+        descripcion: null,
+        esPropietario: false,
+        accesoWeb: true,
+      },
+      globalCapabilities: {
+        canViewPrices: false,
+        canValidateServices: false,
+        canEditConfig: false,
+        canManageUsers: false,
+        canManagePlan: false,
+      },
+      canAccessConfig: false,
+      allowedModules: ["dashboard", "trabajos"],
+      allowedByPlanModules: ["dashboard", "trabajos"],
+      enabledModules: [],
+      planLockedModules: [],
+      roleRestrictedModules: [],
+      availableOrganizations: [],
+      availableProfilesForPreview: [],
+    };
+
+    // 1. marketing con empresa 'contrato' (no en allowedModules ni planLockedModules) -> redirige a /dashboard
+    mockGetDashboardContext.mockResolvedValueOnce(baseCtx);
+    await expect(
+      DynamicModulePage({ params: Promise.resolve({ module: "marketing" }) }),
+    ).rejects.toThrow("NEXT_REDIRECT:/dashboard");
+
+    // 2. calidad con empresa 'visita' o usuario no-admin (Pronto oculto) -> redirige a /dashboard
+    mockGetDashboardContext.mockResolvedValueOnce(baseCtx);
+    await expect(
+      DynamicModulePage({ params: Promise.resolve({ module: "calidad" }) }),
+    ).rejects.toThrow("NEXT_REDIRECT:/dashboard");
+
+    // 3. calidad (Pronto) para admin -> renderiza placeholder con breadcrumb y título único
+    mockGetDashboardContext.mockResolvedValueOnce({
+      ...baseCtx,
+      activeProfile: {
+        ...baseCtx.activeProfile,
+        codigo: "admin",
+        nombre: "Administrador",
+        esPropietario: true,
+      },
+      allowedModules: ["dashboard", "trabajos", "calidad"],
+    });
+    const jsx = await DynamicModulePage({
+      params: Promise.resolve({ module: "calidad" }),
+    });
+    render(jsx);
+
+    const nav = screen.getByRole("navigation", { name: "Breadcrumb" });
+    expect(nav).toHaveTextContent("Operación");
+    expect(nav).toHaveTextContent("Calidad");
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Calidad" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { level: 2, name: "Calidad" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("Pronto")).toBeInTheDocument();
+  });
 });

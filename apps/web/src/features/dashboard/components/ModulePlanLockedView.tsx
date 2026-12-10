@@ -17,6 +17,7 @@ export interface ModulePlanLockedViewProps {
   moduleName: string;
   moduleShortHeaderCode?: string;
   moduleDescription: string;
+  breadcrumb?: string;
   requiredPlanCode: PlanCode;
   requiredPlanName: string;
   currentPlanCode: PlanCode;
@@ -35,6 +36,7 @@ export function ModulePlanLockedView({
   moduleName,
   moduleShortHeaderCode,
   moduleDescription,
+  breadcrumb,
   requiredPlanCode,
   requiredPlanName,
   currentPlanCode,
@@ -55,6 +57,7 @@ export function ModulePlanLockedView({
       <DashboardHeader
         title={moduleName}
         subtitle={`Disponible desde el plan ${requiredPlanName}`}
+        breadcrumb={breadcrumb}
         moduleCode={moduleShortHeaderCode}
         userName={userName}
         userRole={userRole}

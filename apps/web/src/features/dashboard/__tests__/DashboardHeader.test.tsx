@@ -123,4 +123,29 @@ describe("DashboardHeader", () => {
       screen.queryByRole("link", { name: "Accesos y perfil de usuario" }),
     ).not.toBeInTheDocument();
   });
+
+  it("renderiza el breadcrumb opcional en <nav aria-label='Breadcrumb'> sobre el título y la barra de búsqueda visual 'Buscar... Ctrl K'", () => {
+    render(
+      <DashboardHeader
+        title="Liquidaciones"
+        subtitle="Control de liquidaciones"
+        breadcrumb="Finanzas › Liquidaciones"
+      />,
+    );
+
+    const nav = screen.getByRole("navigation", { name: "Breadcrumb" });
+    expect(nav).toHaveTextContent("Finanzas");
+    expect(nav).toHaveTextContent("Liquidaciones");
+    expect(nav.querySelector('[aria-current="page"]')).toHaveTextContent(
+      "Liquidaciones",
+    );
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Liquidaciones" }),
+    ).toBeInTheDocument();
+
+    const searchBtn = screen.getByRole("button", { name: "Buscar" });
+    expect(searchBtn).toBeDisabled();
+    expect(searchBtn).toHaveTextContent("Buscar...");
+    expect(searchBtn).toHaveTextContent("Ctrl K");
+  });
 });

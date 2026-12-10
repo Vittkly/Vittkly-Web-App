@@ -33,6 +33,7 @@ export default async function DynamicModulePage({ params }: ModulePageProps) {
         moduleName={resolution.moduleName}
         moduleShortHeaderCode={resolution.moduleShortHeaderCode}
         moduleDescription={resolution.moduleDescription}
+        breadcrumb={resolution.breadcrumb}
         requiredPlanCode={resolution.requiredPlanCode}
         requiredPlanName={resolution.requiredPlanName}
         currentPlanCode={context.activePlan.codigo}
@@ -55,6 +56,7 @@ export default async function DynamicModulePage({ params }: ModulePageProps) {
       <DashboardHeader
         title={resolution.moduleName}
         subtitle={resolution.moduleDescription}
+        breadcrumb={resolution.breadcrumb}
         moduleCode={resolution.moduleShortHeaderCode}
         userName={context.user.nombre}
         userRole={context.activeProfile.nombre}
@@ -69,6 +71,7 @@ export default async function DynamicModulePage({ params }: ModulePageProps) {
         groupName={resolution.groupName}
         description={resolution.moduleDescription}
         backHref={resolution.backHref}
+        hideTitle
       />
     </div>
   );

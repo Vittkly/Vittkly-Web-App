@@ -1,6 +1,13 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -31,6 +38,7 @@ import { VittklyLogo } from "@/components/brand/VittklyLogo";
 import { logoutAction } from "@/features/auth/actions/auth.actions";
 import { selectOrganizationAction } from "@/features/tenants/actions/tenants.actions";
 import type { UserOrganization } from "@/features/tenants/types/tenants.types";
+import { saveMenuPreferencesAction } from "../actions/menu-preferences.actions";
 import type {
   EnrichedModule,
   PlanLockedModule,
@@ -38,6 +46,8 @@ import type {
 import { DashboardModuleIcon } from "./module-icons";
 
 const SIDEBAR_STORAGE_KEY = "vittkly_sidebar_collapsed";
+const OPEN_GROUPS_STORAGE_KEY = "vittkly_sidebar_open_groups";
+const emptySubscribe = () => () => {};
 
 type ProcessGroupKey = Exclude<ProcessKey, "root">;
 type OpenGroupsMap = Record<ProcessGroupKey, boolean>;
@@ -78,6 +88,8 @@ export interface DashboardSidebarProps {
     esPropietario?: boolean;
   };
   initialCollapsed?: boolean;
+  initialOpenGroups?: Partial<Record<ProcessGroupKey, boolean>>;
+  moduleCounters?: Partial<Record<CanonicalModuleCode, number>>;
   pendingInvitationsCount?: number;
   logoUrl?: string | null;
   menuIconUrl?: string | null;
@@ -98,6 +110,8 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
     subtitleLabel,
     activeProfile,
     initialCollapsed = false,
+    initialOpenGroups,
+    moduleCounters = {},
     pendingInvitationsCount = 0,
     logoUrl = null,
     menuIconUrl = null,
@@ -111,19 +125,70 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
   const [groupState, setGroupState] = useState<{
     path: string;
     open: OpenGroupsMap;
-  }>(() => ({
-    path: pathname,
-    open: activeProcessForPath
-      ? { ...DEFAULT_OPEN_GROUPS, [activeProcessForPath]: true }
-      : { ...DEFAULT_OPEN_GROUPS },
-  }));
+    userModified?: boolean;
+  }>(() => {
+    const base: OpenGroupsMap = {
+      ...DEFAULT_OPEN_GROUPS,
+      ...(initialOpenGroups ?? {}),
+    };
+    if (activeProcessForPath) {
+      base[activeProcessForPath] = true;
+    }
+    return {
+      path: pathname,
+      open: base,
+      userModified: false,
+    };
+  });
+
+  const storedOpenGroupsRaw = useSyncExternalStore(
+    emptySubscribe,
+    () => {
+      try {
+        return window.localStorage.getItem(OPEN_GROUPS_STORAGE_KEY);
+      } catch {
+        return null;
+      }
+    },
+    () => null,
+  );
 
   const openGroups: OpenGroupsMap = useMemo(() => {
-    if (groupState.path === pathname || !activeProcessForPath) {
-      return groupState.open;
+    let base: OpenGroupsMap = groupState.open;
+    if (
+      !groupState.userModified &&
+      initialOpenGroups === undefined &&
+      storedOpenGroupsRaw
+    ) {
+      try {
+        const parsed = JSON.parse(storedOpenGroupsRaw) as Record<
+          string,
+          unknown
+        >;
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          base = { ...base };
+          for (const key of Object.keys(
+            DEFAULT_OPEN_GROUPS,
+          ) as ProcessGroupKey[]) {
+            if (typeof parsed[key] === "boolean") {
+              base[key] = parsed[key] as boolean;
+            }
+          }
+        }
+      } catch {
+        // Ignorar JSON inválido en localStorage
+      }
     }
-    return { ...groupState.open, [activeProcessForPath]: true };
-  }, [groupState, pathname, activeProcessForPath]);
+    if (!activeProcessForPath) {
+      return base;
+    }
+    return { ...base, [activeProcessForPath]: true };
+  }, [
+    groupState,
+    initialOpenGroups,
+    storedOpenGroupsRaw,
+    activeProcessForPath,
+  ]);
 
   const [isCollapsed, setIsCollapsed] = useState<boolean>(initialCollapsed);
   const [isHovered, setIsHovered] = useState<boolean>(false);
@@ -137,6 +202,34 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
   const crearMenuRef = useRef<HTMLDivElement>(null);
   const crearButtonRef = useRef<HTMLButtonElement>(null);
   const grupoButtonRef = useRef<HTMLButtonElement>(null);
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingPrefsRef = useRef<{
+    menuContraido?: boolean;
+    gruposAbiertos?: OpenGroupsMap;
+  }>({});
+
+  const queueSavePreferences = useCallback(
+    (patch: { menuContraido?: boolean; gruposAbiertos?: OpenGroupsMap }) => {
+      pendingPrefsRef.current = { ...pendingPrefsRef.current, ...patch };
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current);
+      }
+      saveTimerRef.current = setTimeout(() => {
+        const payload = pendingPrefsRef.current;
+        pendingPrefsRef.current = {};
+        void saveMenuPreferencesAction(payload).catch(() => {});
+      }, 300);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current);
+      }
+    };
+  }, []);
 
   const isExpanded = !isCollapsed || isHovered || isFocused || showGrupoModal;
   const itemHoverBg =
@@ -199,50 +292,76 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
     };
   }, [showOrgMenu, showCrearMenu, showGrupoModal]);
 
+  const persistOpenGroups = useCallback(
+    (nextOpen: OpenGroupsMap) => {
+      try {
+        window.localStorage.setItem(
+          OPEN_GROUPS_STORAGE_KEY,
+          JSON.stringify(nextOpen),
+        );
+      } catch {
+        // Ignorar errores en modo privado restringido
+      }
+      queueSavePreferences({ gruposAbiertos: nextOpen });
+    },
+    [queueSavePreferences],
+  );
+
   const handleToggleCollapse = () => {
-    setIsCollapsed((prev) => !prev);
+    const nextCollapsed = !isCollapsed;
+    setIsCollapsed(nextCollapsed);
     setIsHovered(false);
     setIsFocused(false);
     setShowOrgMenu(false);
     setShowCrearMenu(false);
+    queueSavePreferences({ menuContraido: nextCollapsed });
   };
 
   const toggleGroup = (key: ProcessGroupKey) => {
-    const nextOpen = !openGroups[key];
+    const nextOpenValue = !openGroups[key];
+    const nextOpen: OpenGroupsMap =
+      menuAcordeon && nextOpenValue
+        ? {
+            ventas: false,
+            operacion: false,
+            finanzas: false,
+            equipo: false,
+            crecimiento: false,
+            [key]: true,
+          }
+        : { ...openGroups, [key]: nextOpenValue };
     setGroupState({
       path: pathname,
-      open:
-        menuAcordeon && nextOpen
-          ? {
-              ventas: false,
-              operacion: false,
-              finanzas: false,
-              equipo: false,
-              crecimiento: false,
-              [key]: true,
-            }
-          : { ...openGroups, [key]: nextOpen },
+      open: nextOpen,
+      userModified: true,
     });
+    persistOpenGroups(nextOpen);
   };
 
   const expandAll = () => {
+    const nextOpen: OpenGroupsMap = {
+      ventas: true,
+      operacion: true,
+      finanzas: true,
+      equipo: true,
+      crecimiento: true,
+    };
     setGroupState({
       path: pathname,
-      open: {
-        ventas: true,
-        operacion: true,
-        finanzas: true,
-        equipo: true,
-        crecimiento: true,
-      },
+      open: nextOpen,
+      userModified: true,
     });
+    persistOpenGroups(nextOpen);
   };
 
   const collapseAll = () => {
+    const nextOpen: OpenGroupsMap = { ...DEFAULT_OPEN_GROUPS };
     setGroupState({
       path: pathname,
-      open: { ...DEFAULT_OPEN_GROUPS },
+      open: nextOpen,
+      userModified: true,
     });
+    persistOpenGroups(nextOpen);
   };
 
   const activeOrg =
@@ -618,13 +737,23 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
                   {dashboardMeta.label}
                 </span>
               </span>
-              {isExpanded && lockedDashboard && (
+              {isExpanded && lockedDashboard ? (
                 <span
                   aria-hidden="true"
                   className="bg-warning-soft text-warning-ink border-warning/30 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border"
                 >
                   <Lock className="h-3 w-3" strokeWidth={2} />
                 </span>
+              ) : (
+                isExpanded &&
+                (moduleCounters.dashboard ?? 0) > 0 && (
+                  <span className="bg-primary text-on-primary inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-1 font-mono text-[10px] font-extrabold tabular-nums">
+                    {moduleCounters.dashboard! > 99
+                      ? "99+"
+                      : moduleCounters.dashboard}
+                    <span className="sr-only"> pendientes</span>
+                  </span>
+                )
               )}
             </Link>
           )}
@@ -657,13 +786,23 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
                   {calendarioMeta.label}
                 </span>
               </span>
-              {isExpanded && lockedCalendario && (
+              {isExpanded && lockedCalendario ? (
                 <span
                   aria-hidden="true"
                   className="bg-warning-soft text-warning-ink border-warning/30 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border"
                 >
                   <Lock className="h-3 w-3" strokeWidth={2} />
                 </span>
+              ) : (
+                isExpanded &&
+                (moduleCounters.calendario ?? 0) > 0 && (
+                  <span className="bg-primary text-on-primary inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-1 font-mono text-[10px] font-extrabold tabular-nums">
+                    {moduleCounters.calendario! > 99
+                      ? "99+"
+                      : moduleCounters.calendario}
+                    <span className="sr-only"> pendientes</span>
+                  </span>
+                )
               )}
             </Link>
           )}
@@ -672,6 +811,13 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
           {visibleProcessSections.map((section) => {
             const isOpen = openGroups[section.key];
             const active = isProcessActive(section.key);
+            const groupCounterSum = section.children.reduce((acc, child) => {
+              if (lockedMap.has(child.code)) return acc;
+              const c = moduleCounters[child.code] ?? 0;
+              return acc + (c > 0 ? c : 0);
+            }, 0);
+            const showGroupBadge =
+              groupCounterSum > 0 && (!isOpen || !isExpanded);
 
             return (
               <div key={section.key} className="flex flex-col">
@@ -680,7 +826,7 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
                   onClick={() => toggleGroup(section.key)}
                   aria-expanded={isOpen}
                   title={section.label}
-                  className={`focus-visible:ring-primary flex h-9 cursor-pointer items-center rounded-lg text-left text-xs font-bold transition-colors focus-visible:ring-2 focus-visible:outline-none ${
+                  className={`focus-visible:ring-primary relative flex h-9 cursor-pointer items-center rounded-lg text-left text-xs font-bold transition-colors focus-visible:ring-2 focus-visible:outline-none ${
                     isExpanded ? "gap-2.5 px-2.5" : "justify-center px-0"
                   } ${
                     active
@@ -698,6 +844,18 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
                   <span className={isExpanded ? "flex-1 truncate" : "hidden"}>
                     {section.label}
                   </span>
+                  {showGroupBadge && (
+                    <span
+                      className={`bg-primary text-on-primary inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-1 font-mono text-[10px] font-extrabold tabular-nums ${
+                        isExpanded
+                          ? ""
+                          : "border-surface-sunken absolute top-0.5 right-0.5 border"
+                      }`}
+                    >
+                      {groupCounterSum > 99 ? "99+" : groupCounterSum}
+                      <span className="sr-only"> pendientes</span>
+                    </span>
+                  )}
                   <ChevronDown
                     className={
                       isExpanded
@@ -714,6 +872,7 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
                     {section.children.map((mod) => {
                       const modActive = isCurrent(mod.href);
                       const lockedInfo = lockedMap.get(mod.code);
+                      const modCount = moduleCounters[mod.code] ?? 0;
                       return (
                         <Link
                           key={mod.code}
@@ -745,9 +904,14 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
                             >
                               <Lock className="h-2.5 w-2.5" strokeWidth={2} />
                             </span>
+                          ) : modCount > 0 ? (
+                            <span className="bg-primary text-on-primary inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-1 font-mono text-[10px] font-extrabold tabular-nums">
+                              {modCount > 99 ? "99+" : modCount}
+                              <span className="sr-only"> pendientes</span>
+                            </span>
                           ) : (
                             mod.isPronto && (
-                              <span className="border-line bg-surface-raised text-ink-muted shrink-0 rounded-full border px-1.5 py-0.5 text-[9px] font-bold">
+                              <span className="border-line bg-surface-raised text-ink-muted shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-bold">
                                 Pronto
                               </span>
                             )

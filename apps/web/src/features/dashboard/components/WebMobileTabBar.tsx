@@ -28,6 +28,7 @@ import { DashboardModuleIcon } from "./module-icons";
 export interface WebMobileTabBarProps {
   allowedModules?: CanonicalModuleCode[];
   planLockedModules?: PlanLockedModule[];
+  moduleCounters?: Partial<Record<CanonicalModuleCode, number>>;
   canAccessConfig?: boolean;
   organizations?: UserOrganization[];
   activeOrganizationId?: string;
@@ -49,6 +50,7 @@ const PREFERRED_MOBILE_ORDER: CanonicalModuleCode[] = [
 export function WebMobileTabBar({
   allowedModules = [],
   planLockedModules = [],
+  moduleCounters = {},
   canAccessConfig = false,
   organizations = [],
   activeOrganizationId,
@@ -165,6 +167,7 @@ export function WebMobileTabBar({
       >
         {primaryModules.map((mod) => {
           const active = isModuleActive(mod) && !showMore;
+          const count = moduleCounters[mod.code] ?? 0;
 
           return (
             <Link
@@ -172,14 +175,14 @@ export function WebMobileTabBar({
               href={mod.href}
               onClick={() => setShowMore(false)}
               aria-current={active ? "page" : undefined}
-              className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-1 py-1 text-center transition-all ${
+              className={`relative flex min-h-[44px] min-w-0 flex-1 flex-col items-center justify-center gap-1 py-1 text-center transition-all ${
                 active
                   ? "text-primary-ink font-bold"
                   : "text-ink-muted hover:text-ink font-medium"
               }`}
             >
               <div
-                className={`flex h-8 w-8 items-center justify-center rounded-xl transition-all ${
+                className={`relative flex h-8 w-8 items-center justify-center rounded-xl transition-all ${
                   active ? "bg-primary-soft text-primary-ink" : "text-ink-muted"
                 }`}
               >
@@ -188,6 +191,12 @@ export function WebMobileTabBar({
                   className="h-4 w-4"
                   strokeWidth={1.75}
                 />
+                {count > 0 && (
+                  <span className="bg-primary text-on-primary border-surface-raised absolute -top-1 -right-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full border px-1 font-mono text-[9px] font-extrabold tabular-nums">
+                    {count > 99 ? "99+" : count}
+                    <span className="sr-only"> pendientes</span>
+                  </span>
+                )}
               </div>
               <span className="max-w-[64px] truncate text-[10px] leading-none tracking-tight">
                 {mod.label}
@@ -274,6 +283,7 @@ export function WebMobileTabBar({
                   {group.items.map((mod) => {
                     const active = isModuleActive(mod);
                     const lockedInfo = lockedMap.get(mod.code);
+                    const modCount = moduleCounters[mod.code] ?? 0;
                     return (
                       <Link
                         key={mod.code}
@@ -293,13 +303,20 @@ export function WebMobileTabBar({
                               : "border-line bg-surface text-ink hover:bg-surface-sunken"
                         }`}
                       >
-                        {lockedInfo && (
+                        {lockedInfo ? (
                           <span
                             aria-hidden="true"
                             className="bg-warning-soft text-warning-ink border-warning/30 absolute top-1.5 right-1.5 flex h-5 w-5 items-center justify-center rounded-full border"
                           >
                             <Lock className="h-2.5 w-2.5" strokeWidth={2} />
                           </span>
+                        ) : (
+                          modCount > 0 && (
+                            <span className="bg-primary text-on-primary absolute top-1.5 right-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 font-mono text-[10px] font-extrabold tabular-nums">
+                              {modCount > 99 ? "99+" : modCount}
+                              <span className="sr-only"> pendientes</span>
+                            </span>
+                          )
                         )}
                         <DashboardModuleIcon
                           iconKey={mod.iconKey}

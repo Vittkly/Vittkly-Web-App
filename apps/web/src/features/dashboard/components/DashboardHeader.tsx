@@ -11,6 +11,7 @@ import {
   Bell,
   HelpCircle,
   Lightbulb,
+  Search,
   Settings,
   X,
   ExternalLink,
@@ -22,6 +23,7 @@ const emptySubscribe = () => () => {};
 export interface DashboardHeaderProps {
   title?: string;
   subtitle?: string;
+  breadcrumb?: string;
   userName?: string;
   userRole?: string;
   moduleCode?: string;
@@ -33,6 +35,7 @@ export interface DashboardHeaderProps {
 export function DashboardHeader({
   title = "Inicio",
   subtitle = "Resumen del negocio: ventas, servicios, distritos y cobros",
+  breadcrumb,
   userName = "Andree",
   userRole = "Administrador",
   notificationCount = 0,
@@ -114,17 +117,58 @@ export function DashboardHeader({
     dateFormatted = `${capitalizedWeekday}, ${day} de ${month.toLowerCase()}`;
   }
 
+  const breadcrumbParts = breadcrumb
+    ? breadcrumb
+        .split("›")
+        .map((part) => part.trim())
+        .filter(Boolean)
+    : [];
+
   return (
     <>
-      <header className="page-head border-line bg-surface-raised flex flex-wrap items-end justify-between gap-4 border-b px-6 py-4 transition-colors">
-        {/* Lado Izquierdo: Título y Subtítulo Limpios (Sin badges de depuración ni códigos) */}
+      <header className="page-head border-line bg-surface-raised flex flex-wrap items-center justify-between gap-4 border-b px-6 py-4 transition-colors">
+        {/* Lado Izquierdo: Breadcrumb opcional, Título y Subtítulo Limpios */}
         <div className="flex min-w-0 flex-col gap-1">
+          {breadcrumbParts.length > 0 && (
+            <nav aria-label="Breadcrumb">
+              <ol className="text-ink-muted flex flex-wrap items-center gap-1.5 text-[11px] font-semibold tracking-wide">
+                {breadcrumbParts.map((part, idx) => {
+                  const isLast = idx === breadcrumbParts.length - 1;
+                  return (
+                    <React.Fragment key={`${part}-${idx}`}>
+                      {idx > 0 && <li aria-hidden="true">›</li>}
+                      <li aria-current={isLast ? "page" : undefined}>{part}</li>
+                    </React.Fragment>
+                  );
+                })}
+              </ol>
+            </nav>
+          )}
           <h1 className="text-ink font-sans text-2xl font-bold tracking-tight">
             {title}
           </h1>
           <p className="text-ink-muted max-w-xl text-xs leading-relaxed sm:text-sm">
             {subtitle}
           </p>
+        </div>
+
+        {/* Centro: Barra de búsqueda visual (sin acción todavía) */}
+        <div className="hidden flex-1 justify-center md:flex">
+          <button
+            type="button"
+            disabled
+            aria-label="Buscar"
+            title="Búsqueda global (próximamente)"
+            className="border-line bg-surface-sunken text-ink-muted flex h-9 w-full max-w-xs cursor-default items-center justify-between gap-3 rounded-xl border px-3 text-xs transition-colors"
+          >
+            <span className="flex items-center gap-2">
+              <Search className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+              <span>Buscar...</span>
+            </span>
+            <kbd className="border-line bg-surface-raised text-ink-muted rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-semibold">
+              Ctrl K
+            </kbd>
+          </button>
         </div>
 
         {/* Lado Derecho: Saludo, Fecha y Grupo de Íconos Circulares Discretos */}
