@@ -10,6 +10,7 @@ import { DashboardSidebar } from "@/features/dashboard/components/DashboardSideb
 import { MobileCompanyTopBar } from "@/features/dashboard/components/MobileCompanyTopBar";
 import { NoModulesAssignedView } from "@/features/dashboard/components/NoModulesAssignedView";
 import { PendingInvitationsBanner } from "@/features/dashboard/components/PendingInvitationsBanner";
+import { TwoFactorReminderToast } from "@/features/auth/components/TwoFactorReminderToast";
 import { WebMobileTabBar } from "@/features/dashboard/components/WebMobileTabBar";
 import { resolveUserOnboardingState } from "@/features/auth/services/oauth-onboarding.service";
 import {
@@ -136,6 +137,7 @@ export default async function TenantDashboardLayout({
       >
         <main className="bg-surface flex min-w-0 flex-1 flex-col overflow-y-auto pb-[calc(5rem+env(safe-area-inset-bottom))] min-[900px]:pb-0">
           <PendingInvitationsBanner count={pendingInvitationsCount} />
+          <TwoFactorReminderToast empresaId={active.id} />
           {children}
         </main>
       </DashboardShellProvider>

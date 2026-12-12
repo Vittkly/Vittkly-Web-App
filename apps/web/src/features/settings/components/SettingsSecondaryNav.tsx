@@ -20,6 +20,7 @@ import {
   MessageSquare,
   Users,
   CreditCard,
+  Lock,
 } from "lucide-react";
 import {
   SETTINGS_CATEGORIES,
@@ -43,10 +44,18 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   "mensajes-avisos": MessageSquare,
   "usuarios-perfiles": Users,
   "mi-plan": CreditCard,
+  seguridad: Lock,
 };
 
-export function SettingsSecondaryNav() {
+export function SettingsSecondaryNav({
+  canAccessConfig = true,
+}: {
+  canAccessConfig?: boolean;
+} = {}) {
   const pathname = usePathname();
+  const visibleSubmodules = canAccessConfig
+    ? SETTINGS_SUBMODULES
+    : SETTINGS_SUBMODULES.filter((s) => s.slug === "seguridad");
 
   const isCurrent = (slug: string) => {
     if (slug === "usuarios-perfiles") {
@@ -74,7 +83,7 @@ export function SettingsSecondaryNav() {
           aria-label="Submódulos de configuración"
           className="flex w-full [scrollbar-width:none] items-center gap-2 overflow-x-auto px-4 py-2.5 whitespace-nowrap [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
         >
-          {SETTINGS_SUBMODULES.map((sub) => {
+          {visibleSubmodules.map((sub) => {
             const active = isCurrent(sub.slug);
             const Icon = ICON_MAP[sub.slug] || Users;
 
@@ -119,9 +128,10 @@ export function SettingsSecondaryNav() {
 
         <nav className="flex flex-col gap-4 overflow-y-auto p-3 text-xs">
           {SETTINGS_CATEGORIES.map((cat) => {
-            const submodules = SETTINGS_SUBMODULES.filter(
+            const submodules = visibleSubmodules.filter(
               (s) => s.category === cat.key,
             );
+            if (submodules.length === 0) return null;
 
             return (
               <div key={cat.key} className="flex flex-col gap-1">

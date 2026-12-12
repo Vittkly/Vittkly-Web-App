@@ -31,7 +31,7 @@ const STEP1_FIELDS = [
   "password",
   "confirmPassword",
 ];
-const STEP2_FIELDS = ["companyName", "rubro", "ciudad"];
+const STEP2_FIELDS = ["companyName", "ruc", "rubro", "ciudad"];
 
 const inputClass =
   "border-line bg-surface-sunken text-ink placeholder:text-ink-muted focus-visible:outline-primary focus-visible:border-primary min-h-[44px] w-full rounded-lg border px-3 text-base transition-all focus-visible:outline-2 disabled:opacity-50 aria-[invalid=true]:border-danger sm:min-h-[40px] sm:text-[0.86rem]";
@@ -90,6 +90,7 @@ export function RegisterForm() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [companyName, setCompanyName] = useState("");
+  const [ruc, setRuc] = useState("");
   const [rubro, setRubro] = useState("");
   const [ciudad, setCiudad] = useState("Lima, Perú");
 
@@ -149,6 +150,9 @@ export function RegisterForm() {
       const errs: Record<string, string> = {};
       if (companyName.trim().length < 2) {
         errs.companyName = "Ingresa el nombre de tu empresa";
+      }
+      if (ruc.trim() && !/^\d{11}$/.test(ruc.trim())) {
+        errs.ruc = "El RUC debe tener 11 dígitos numéricos.";
       }
       setLocalError(errs);
       if (Object.keys(errs).length === 0) setStep(3);
@@ -507,6 +511,45 @@ export function RegisterForm() {
               {fe("companyName") && (
                 <small role="alert" className={errClass}>
                   {fe("companyName")}
+                </small>
+              )}
+            </div>
+
+            <div>
+              <label htmlFor="ruc" className={labelClass}>
+                RUC (OPCIONAL)
+              </label>
+              <input
+                id="ruc"
+                name="ruc"
+                type="text"
+                inputMode="numeric"
+                maxLength={11}
+                placeholder="Ej. 20123456789 (11 dígitos)"
+                value={ruc}
+                onChange={(e) => {
+                  const digitsOnly = e.target.value
+                    .replace(/\D/g, "")
+                    .slice(0, 11);
+                  setRuc(digitsOnly);
+                  if (
+                    localError.ruc &&
+                    (!digitsOnly || /^\d{11}$/.test(digitsOnly))
+                  ) {
+                    setLocalError((prev) => {
+                      const next = { ...prev };
+                      delete next.ruc;
+                      return next;
+                    });
+                  }
+                }}
+                disabled={isPending}
+                aria-invalid={fe("ruc") ? "true" : undefined}
+                className={inputClass}
+              />
+              {fe("ruc") && (
+                <small role="alert" className={errClass}>
+                  {fe("ruc")}
                 </small>
               )}
             </div>
