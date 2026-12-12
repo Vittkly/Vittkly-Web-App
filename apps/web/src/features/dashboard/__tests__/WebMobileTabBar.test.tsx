@@ -146,8 +146,17 @@ describe("WebMobileTabBar", () => {
       within(accountDrawer).getByText("Dueño en Vitta Norte"),
     ).toBeInTheDocument();
     expect(
+      within(accountDrawer).getByRole("button", { name: /Mi perfil/i }),
+    ).toBeInTheDocument();
+    expect(
+      within(accountDrawer).getByRole("link", { name: /Seguridad/i }),
+    ).toHaveAttribute("href", "/dashboard/configuraciones/seguridad");
+    expect(
       within(accountDrawer).getByRole("link", { name: /Cambiar de empresa/i }),
-    ).toHaveAttribute("href", "/accesos");
+    ).toHaveAttribute("href", "/accesos?stay=1");
+    expect(
+      within(accountDrawer).getByRole("button", { name: /Atajos de teclado/i }),
+    ).toBeInTheDocument();
     expect(
       within(accountDrawer).getByRole("button", { name: /Cerrar sesión/i }),
     ).toBeInTheDocument();

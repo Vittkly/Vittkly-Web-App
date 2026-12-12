@@ -14,7 +14,6 @@ import {
   LifeBuoy,
   LogOut,
   Mail,
-  Smartphone,
   X,
 } from "lucide-react";
 import { CompanyAvatar } from "@/components/brand/CompanyAvatar";
@@ -33,7 +32,6 @@ import type {
   MisAccesosInvitacion,
 } from "../types/tenants.types";
 import { CreateCompanyFlow, type NuevaEmpresaDraft } from "./CreateCompanyFlow";
-import { MobileOnlyAccessModal } from "./MobileOnlyAccessModal";
 import {
   PlanSelectorStep,
   resolvePlanSelectorMode,
@@ -54,48 +52,11 @@ function formatDateShort(iso: string): string {
   });
 }
 
-function AccessScopeBadge({
-  accesoWeb,
-  accesoApp,
-}: {
-  accesoWeb: boolean;
-  accesoApp: boolean;
-}) {
-  if (accesoWeb && accesoApp) {
-    return (
-      <span className="bg-primary-soft text-primary-ink inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold">
-        Web y app
-      </span>
-    );
-  }
-  if (!accesoWeb && accesoApp) {
-    return (
-      <span className="bg-warning-soft text-warning-ink inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold">
-        <Smartphone className="h-3 w-3" />
-        Solo app
-      </span>
-    );
-  }
-  if (accesoWeb && !accesoApp) {
-    return (
-      <span className="bg-surface-sunken text-ink-muted inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold">
-        Solo web
-      </span>
-    );
-  }
-  return (
-    <span className="bg-danger-soft text-danger-ink inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold">
-      Sin acceso
-    </span>
-  );
-}
-
 type FeedbackTone = "success" | "warning" | "neutral" | "error";
 
 interface FeedbackState {
   tone: FeedbackTone;
   text: string;
-  icon?: "smartphone";
 }
 
 const FEEDBACK_BANNER_CONFIG: Record<
@@ -140,11 +101,7 @@ function renderFeedbackIcon(feedback: FeedbackState) {
         <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
       );
     case "warning":
-      return feedback.icon === "smartphone" ? (
-        <Smartphone className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-      ) : (
-        <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-      );
+      return <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />;
     case "neutral":
       return <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />;
     case "error":
@@ -163,8 +120,6 @@ export function AccesosEmpresaView({ data }: AccesosEmpresaViewProps) {
   const [rejectReason, setRejectReason] = useState("");
   const [exitTarget, setExitTarget] = useState<MisAccesosEmpresa | null>(null);
   const [exitReason, setExitReason] = useState("");
-  const [selectedMobileCompany, setSelectedMobileCompany] =
-    useState<MisAccesosEmpresa | null>(null);
 
   // Estado de creación de empresa en 2 pasos (Paso 1 inline -> Paso 2 vista completa)
   const [companyDraft, setCompanyDraft] = useState<NuevaEmpresaDraft>({
@@ -179,13 +134,6 @@ export function AccesosEmpresaView({ data }: AccesosEmpresaViewProps) {
 
   const allMemberships = [...data.empresas_propias, ...data.empresas_miembro];
   const totalEmpresas = allMemberships.length;
-  const allMembershipsMobileOnly =
-    totalEmpresas > 0 && allMemberships.every((e) => !e.acceso_web);
-  const hasAnyAppAccess = allMemberships.some((e) => e.acceso_app);
-  const firstMobileCompany =
-    data.empresas_miembro.find((e) => !e.acceso_web) ??
-    data.empresas_propias.find((e) => !e.acceso_web) ??
-    null;
 
   let subtitle =
     "Elige con qué empresa quieres trabajar ahora o gestiona tus accesos.";
@@ -194,10 +142,6 @@ export function AccesosEmpresaView({ data }: AccesosEmpresaViewProps) {
       data.invitaciones.length > 0
         ? "Tienes invitaciones pendientes. Acepta una o crea tu propia empresa para empezar."
         : "Aún no perteneces a ninguna empresa. Crea una nueva empresa o pide a un administrador que te invite.";
-  } else if (allMembershipsMobileOnly) {
-    subtitle = hasAnyAppAccess
-      ? "Tu acceso actual está asignado únicamente a la app móvil. Revisa tus invitaciones o crea una empresa."
-      : "No tienes canales habilitados en tus empresas actuales. Revisa tus invitaciones o crea una empresa.";
   }
 
   const reportError = (text: string) => setFeedback({ tone: "error", text });
@@ -221,11 +165,6 @@ export function AccesosEmpresaView({ data }: AccesosEmpresaViewProps) {
 
   const handleEnterCompany = (empresa: MisAccesosEmpresa) => {
     setFeedback(null);
-
-    if (!empresa.acceso_web) {
-      setSelectedMobileCompany(empresa);
-      return;
-    }
 
     setEnteringId(empresa.empresa_id);
     startTransition(async () => {
@@ -271,15 +210,11 @@ export function AccesosEmpresaView({ data }: AccesosEmpresaViewProps) {
         return;
       }
 
-      const accesoWeb = res.data?.accesoWeb ?? inv.acceso_web;
       const empresaNombre = res.data?.empresaNombre || inv.empresa_nombre;
-      const fallbackMessage = accesoWeb
-        ? `Invitación aceptada correctamente. Ya puedes entrar a ${empresaNombre}.`
-        : `Invitación aceptada. Tu acceso en ${empresaNombre} es exclusivo desde la app móvil.`;
+      const fallbackMessage = `Invitación aceptada correctamente. Ya puedes entrar a ${empresaNombre}.`;
 
       setFeedback({
-        tone: accesoWeb ? "success" : "warning",
-        icon: accesoWeb ? undefined : "smartphone",
+        tone: "success",
         text: res.message || fallbackMessage,
       });
       router.replace("/accesos?stay=1");
@@ -483,58 +418,6 @@ export function AccesosEmpresaView({ data }: AccesosEmpresaViewProps) {
           </div>
         )}
 
-        {allMembershipsMobileOnly && firstMobileCompany && (
-          <div
-            role="status"
-            data-testid="all-mobile-only-banner"
-            className="border-warning/30 bg-warning-soft text-warning-ink flex flex-col gap-3 rounded-2xl border p-4 sm:flex-row sm:items-center sm:justify-between"
-          >
-            <div className="flex items-start gap-3">
-              <div className="border-warning/30 bg-surface-raised text-warning-ink flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border">
-                <Smartphone className="h-4 w-4" aria-hidden="true" />
-              </div>
-              <div className="space-y-0.5 text-xs">
-                <p className="font-bold">
-                  {hasAnyAppAccess
-                    ? "Tu usuario fue asignado únicamente a la app móvil"
-                    : "No tienes acceso web habilitado en tus empresas"}
-                </p>
-                <p className="opacity-90">
-                  {hasAnyAppAccess
-                    ? "Puedes descargar la app para comenzar a operar, revisar tus invitaciones pendientes o crear tu propia empresa aquí."
-                    : "Contacta al administrador de tu empresa para habilitar tu acceso web o móvil, o crea una nueva empresa."}
-                </p>
-              </div>
-            </div>
-            {hasAnyAppAccess && (
-              <button
-                type="button"
-                onClick={() => setSelectedMobileCompany(firstMobileCompany)}
-                className="bg-primary text-on-primary hover:bg-primary-hover focus-visible:outline-focus inline-flex min-h-[38px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3.5 text-xs font-bold transition-colors focus-visible:outline-2"
-              >
-                <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Ver cómo entrar en la app</span>
-              </button>
-            )}
-          </div>
-        )}
-
-        <MobileOnlyAccessModal
-          isOpen={selectedMobileCompany !== null}
-          mode="accesos"
-          company={
-            selectedMobileCompany
-              ? {
-                  nombre: selectedMobileCompany.nombre,
-                  perfilNombre: selectedMobileCompany.perfil_nombre,
-                  accesoWeb: selectedMobileCompany.acceso_web,
-                  accesoApp: selectedMobileCompany.acceso_app,
-                }
-              : null
-          }
-          onClose={() => setSelectedMobileCompany(null)}
-        />
-
         {/* Bloque 1: Invitaciones pendientes */}
         {data.invitaciones.length > 0 && (
           <section className="space-y-2.5">
@@ -568,10 +451,6 @@ export function AccesosEmpresaView({ data }: AccesosEmpresaViewProps) {
                           <span className="bg-surface-alt text-ink rounded-full px-2 py-0.5 text-[11px] font-semibold">
                             {inv.perfil_nombre}
                           </span>
-                          <AccessScopeBadge
-                            accesoWeb={inv.acceso_web}
-                            accesoApp={inv.acceso_app}
-                          />
                         </div>
                         <p className="text-ink-muted text-xs">
                           Invitado por{" "}
@@ -725,21 +604,11 @@ export function AccesosEmpresaView({ data }: AccesosEmpresaViewProps) {
                     <div className="text-primary flex shrink-0 items-center gap-1 text-xs font-semibold">
                       {isEntering ? (
                         <span>Entrando...</span>
-                      ) : emp.acceso_web ? (
+                      ) : (
                         <>
                           <span className="hidden sm:inline">Entrar</span>
                           <ChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
                         </>
-                      ) : emp.acceso_app ? (
-                        <Smartphone
-                          className="text-warning h-4 w-4"
-                          aria-label="Acceso exclusivo app móvil"
-                        />
-                      ) : (
-                        <AlertCircle
-                          className="text-danger h-4 w-4"
-                          aria-label="Sin canales habilitados"
-                        />
                       )}
                     </div>
                   </button>
@@ -791,10 +660,6 @@ export function AccesosEmpresaView({ data }: AccesosEmpresaViewProps) {
                             <span className="bg-surface-alt text-ink rounded-full px-2 py-0.5 text-[11px] font-semibold">
                               {emp.perfil_nombre}
                             </span>
-                            <AccessScopeBadge
-                              accesoWeb={emp.acceso_web}
-                              accesoApp={emp.acceso_app}
-                            />
                             {isLast && (
                               <span className="bg-surface-alt text-ink-muted rounded-full px-2 py-0.5 text-[10px] font-semibold">
                                 La última vez
@@ -821,21 +686,11 @@ export function AccesosEmpresaView({ data }: AccesosEmpresaViewProps) {
                       <div className="text-primary flex shrink-0 items-center gap-1 text-xs font-semibold">
                         {isEntering ? (
                           <span>Entrando...</span>
-                        ) : emp.acceso_web ? (
+                        ) : (
                           <>
                             <span className="hidden sm:inline">Entrar</span>
                             <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
                           </>
-                        ) : emp.acceso_app ? (
-                          <Smartphone
-                            className="text-warning h-4 w-4"
-                            aria-label="Acceso exclusivo app móvil"
-                          />
-                        ) : (
-                          <AlertCircle
-                            className="text-danger h-4 w-4"
-                            aria-label="Sin canales habilitados"
-                          />
                         )}
                       </div>
                     </button>

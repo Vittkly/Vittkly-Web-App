@@ -93,11 +93,11 @@ describe("AccesosEmpresaView — flujo de invitaciones y banner tipado sin NEXT_
     });
   });
 
-  it("muestra banner warning cuando la invitación aceptada es exclusiva de app móvil", async () => {
+  it("muestra banner verde (success) cuando la invitación aceptada tenía acceso_web=false (100% Web)", async () => {
     mockRespondInvitationAction.mockResolvedValue({
       ok: true,
       message:
-        "Invitación aceptada. Tu acceso en Vitta Norte es exclusivo desde la app móvil.",
+        "Invitación aceptada correctamente. Ya puedes entrar a Vitta Norte.",
       data: {
         accepted: true,
         accesoWeb: false,
@@ -110,10 +110,10 @@ describe("AccesosEmpresaView — flujo de invitaciones y banner tipado sin NEXT_
     fireEvent.click(screen.getByRole("button", { name: /Aceptar/i }));
 
     const banner = await screen.findByTestId("accesos-feedback-banner");
-    expect(banner).toHaveAttribute("data-tone", "warning");
-    expect(banner.className).toContain("bg-warning-soft");
+    expect(banner).toHaveAttribute("data-tone", "success");
+    expect(banner.className).toContain("bg-success-soft");
     expect(banner).toHaveTextContent(
-      "Invitación aceptada. Tu acceso en Vitta Norte es exclusivo desde la app móvil.",
+      "Invitación aceptada correctamente. Ya puedes entrar a Vitta Norte.",
     );
     expect(mockReplace).toHaveBeenCalledWith("/accesos?stay=1");
     expect(mockRefresh).toHaveBeenCalledTimes(1);

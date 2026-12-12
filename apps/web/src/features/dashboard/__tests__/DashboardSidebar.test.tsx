@@ -409,4 +409,56 @@ describe("DashboardSidebar", () => {
       vi.useRealTimers();
     }
   });
+
+  it("abre '+ Crear' con atajo 'C' fuera de inputs, muestra pill 'Pronto', y muestra buscador en TUS EMPRESAS solo cuando hay > 5 empresas", () => {
+    const sixOrgs = Array.from({ length: 6 }, (_, i) => ({
+      id: `org-${i + 1}`,
+      name: `Empresa ${i + 1}`,
+      roleName: i === 0 ? "Propietario" : "Administrador",
+      isOwner: i === 0,
+    }));
+
+    render(
+      <div>
+        <input aria-label="Campo prueba" />
+        <textarea aria-label="Área prueba" />
+        <DashboardSidebar
+          allowedModules={["dashboard", "cotizaciones", "clientes"]}
+          organizations={sixOrgs}
+          activeOrganizationId="org-1"
+        />
+      </div>,
+    );
+
+    const crearBtn = screen.getByRole("button", { name: "Crear" });
+    expect(crearBtn).toHaveAttribute("aria-expanded", "false");
+
+    // 'c' dentro de input, textarea o con modificadores no abre + Crear
+    const input = screen.getByLabelText("Campo prueba");
+    const textarea = screen.getByLabelText("Área prueba");
+    fireEvent.keyDown(input, { key: "c" });
+    fireEvent.keyDown(textarea, { key: "c" });
+    fireEvent.keyDown(document, { key: "c", ctrlKey: true });
+    expect(crearBtn).toHaveAttribute("aria-expanded", "false");
+
+    // 'c' fuera de input sí abre + Crear y muestra pills Pronto
+    fireEvent.keyDown(document, { key: "c" });
+    expect(crearBtn).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getAllByText("Pronto").length).toBeGreaterThanOrEqual(2);
+
+    // Dropdown TUS EMPRESAS con >5 empresas muestra buscador y roleName
+    fireEvent.click(screen.getByRole("button", { name: "Cambiar de empresa" }));
+    const searchInput = screen.getByRole("searchbox", {
+      name: "Buscar empresa",
+    });
+    expect(searchInput).toBeInTheDocument();
+    expect(screen.getAllByText("Propietario").length).toBeGreaterThanOrEqual(1);
+    expect(
+      screen.getByRole("link", { name: /Accesos a empresa/i }),
+    ).toHaveAttribute("href", "/accesos?stay=1");
+
+    fireEvent.change(searchInput, { target: { value: "Empresa 5" } });
+    expect(screen.getByText("Empresa 5")).toBeInTheDocument();
+    expect(screen.queryByText("Empresa 2")).not.toBeInTheDocument();
+  });
 });

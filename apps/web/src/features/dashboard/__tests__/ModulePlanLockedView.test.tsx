@@ -16,6 +16,10 @@ vi.mock("@/features/settings/actions/plan-subscription.actions", () => ({
   changeCompanyPlanAction: vi.fn(),
 }));
 
+vi.mock("@/features/auth/actions/auth.actions", () => ({
+  logoutAction: vi.fn(),
+}));
+
 import { ModulePlanLockedView } from "../components/ModulePlanLockedView";
 
 const baseProps = {

@@ -4,6 +4,8 @@ import { redirect } from "next/navigation";
 import { getDashboardContext } from "@/features/dashboard/services/modules.service";
 import { getUserMenuPreferences } from "@/features/dashboard/services/menu-preferences.service";
 import { getModuleCounters } from "@/features/dashboard/services/module-counters.service";
+import { getDashboardAvisos } from "@/features/dashboard/services/avisos.service";
+import { DashboardShellProvider } from "@/features/dashboard/components/DashboardShellContext";
 import { DashboardSidebar } from "@/features/dashboard/components/DashboardSidebar";
 import { MobileCompanyTopBar } from "@/features/dashboard/components/MobileCompanyTopBar";
 import { NoModulesAssignedView } from "@/features/dashboard/components/NoModulesAssignedView";
@@ -63,10 +65,15 @@ export default async function TenantDashboardLayout({
     );
   }
 
-  const moduleCounters = await getModuleCounters(
-    active.id,
-    context.allowedModules,
-  );
+  const [moduleCounters, avisos] = await Promise.all([
+    getModuleCounters(active.id, context.allowedModules),
+    getDashboardAvisos(active.id, context.allowedModules),
+  ]);
+
+  const activeCompanyName =
+    context.activeOrganization.nombreComercial ||
+    context.activeOrganization.razonSocial ||
+    active.name;
 
   const cookieCollapsed =
     cookieStore.get("vittkly_sidebar_collapsed")?.value === "true";
@@ -101,11 +108,7 @@ export default async function TenantDashboardLayout({
       />
 
       <MobileCompanyTopBar
-        companyName={
-          context.activeOrganization.nombreComercial ||
-          context.activeOrganization.razonSocial ||
-          active.name
-        }
+        companyName={activeCompanyName}
         roleName={context.activeProfile.nombre}
         organizations={organizations}
         activeOrganizationId={active.id}
@@ -115,10 +118,27 @@ export default async function TenantDashboardLayout({
         brandColor={context.activeOrganization.colorMarca}
       />
 
-      <main className="bg-surface flex min-w-0 flex-1 flex-col overflow-y-auto pb-[calc(5rem+env(safe-area-inset-bottom))] min-[900px]:pb-0">
-        <PendingInvitationsBanner count={pendingInvitationsCount} />
-        {children}
-      </main>
+      <DashboardShellProvider
+        value={{
+          avisos,
+          user: context.user,
+          userRole: context.activeProfile.nombre,
+          activeOrganizationId: active.id,
+          activeOrganizationName: activeCompanyName,
+          organizations,
+          allowedModules: context.allowedModules,
+          planLockedModules: context.planLockedModules,
+          canAccessConfig: context.canAccessConfig,
+          canAccessAcademy: context.allowedModules.includes(
+            "biblioteca_academia",
+          ),
+        }}
+      >
+        <main className="bg-surface flex min-w-0 flex-1 flex-col overflow-y-auto pb-[calc(5rem+env(safe-area-inset-bottom))] min-[900px]:pb-0">
+          <PendingInvitationsBanner count={pendingInvitationsCount} />
+          {children}
+        </main>
+      </DashboardShellProvider>
 
       <WebMobileTabBar
         allowedModules={context.allowedModules}

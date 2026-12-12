@@ -27,7 +27,7 @@ interface MembershipOrgRow {
 }
 
 /**
- * Empresas activas del usuario autenticado (membresía activa con acceso web).
+ * Empresas activas del usuario autenticado (membresía activa).
  * El aislamiento lo garantiza RLS; el filtro por `usuario_id` es defensa en profundidad.
  */
 export const getOrganizationOptions = cache(
@@ -84,7 +84,6 @@ export const getOrganizationOptions = cache(
     );
 
     const organizations = activeRows
-      .filter((row) => row.acceso_web)
       .map<UserOrganization>((row) => ({
         id: row.empresas!.id,
         name: row.empresas!.nombre_comercial || row.empresas!.razon_social,

@@ -11,6 +11,7 @@ import React, {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  ArrowRightLeft,
   BarChart2,
   Box,
   Calendar,
@@ -22,6 +23,7 @@ import {
   LayoutGrid,
   Lock,
   Plus,
+  Search,
   Settings,
   Users,
 } from "lucide-react";
@@ -43,6 +45,7 @@ import type {
   EnrichedModule,
   PlanLockedModule,
 } from "../services/modules.service";
+import { hasOpenModalDialog, isEditableTarget } from "./keyboard-shortcuts";
 import { DashboardModuleIcon } from "./module-icons";
 
 const SIDEBAR_STORAGE_KEY = "vittkly_sidebar_collapsed";
@@ -194,6 +197,7 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
   const [isHovered, setIsHovered] = useState<boolean>(false);
   const [isFocused, setIsFocused] = useState<boolean>(false);
   const [showOrgMenu, setShowOrgMenu] = useState<boolean>(false);
+  const [orgSearchQuery, setOrgSearchQuery] = useState<string>("");
   const [showCrearMenu, setShowCrearMenu] = useState<boolean>(false);
   const [showGrupoModal, setShowGrupoModal] = useState<boolean>(false);
 
@@ -431,6 +435,42 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
     hasModule("inventario") ||
     hasModule("biblioteca_academia");
 
+  useEffect(() => {
+    if (!hasAnyCrear) return;
+
+    const handleCrearShortcut = (e: KeyboardEvent) => {
+      if (
+        e.ctrlKey ||
+        e.metaKey ||
+        e.altKey ||
+        e.shiftKey ||
+        e.key.toLowerCase() !== "c"
+      ) {
+        return;
+      }
+      if (isEditableTarget(e.target) || hasOpenModalDialog()) return;
+      e.preventDefault();
+      setIsFocused(true);
+      setShowOrgMenu(false);
+      setShowCrearMenu((prev) => !prev);
+    };
+
+    document.addEventListener("keydown", handleCrearShortcut);
+    return () => document.removeEventListener("keydown", handleCrearShortcut);
+  }, [hasAnyCrear]);
+
+  const filteredOrganizations = useMemo(() => {
+    if (organizations.length <= 5 || !orgSearchQuery.trim()) {
+      return organizations;
+    }
+    const q = orgSearchQuery.trim().toLowerCase();
+    return organizations.filter(
+      (org) =>
+        org.name.toLowerCase().includes(q) ||
+        (org.roleName && org.roleName.toLowerCase().includes(q)),
+    );
+  }, [organizations, orgSearchQuery]);
+
   const isCurrent = (path: string) => {
     if (path === "/dashboard") {
       return pathname === "/dashboard" || pathname === "/dashboard/";
@@ -490,7 +530,10 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
               ref={orgButtonRef}
               type="button"
               onClick={() => {
-                setShowOrgMenu((prev) => !prev);
+                setShowOrgMenu((prev) => {
+                  if (!prev) setOrgSearchQuery("");
+                  return !prev;
+                });
                 setShowCrearMenu(false);
               }}
               aria-expanded={showOrgMenu}
@@ -538,9 +581,29 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
 
             {showOrgMenu && isExpanded && (
               <div className="bg-surface-raised border-line absolute top-full right-0 left-0 z-50 mt-1.5 rounded-xl border p-1.5 shadow-xl">
-                {organizations.length > 0 && (
+                <p className="text-ink-muted px-2 pt-1 pb-1 text-[10px] font-bold tracking-wider uppercase">
+                  TUS EMPRESAS
+                </p>
+
+                {organizations.length > 5 && (
+                  <div className="px-1 pb-1.5">
+                    <div className="border-line bg-surface-sunken flex items-center gap-1.5 rounded-lg border px-2 py-1">
+                      <Search className="text-ink-muted h-3.5 w-3.5 shrink-0" />
+                      <input
+                        type="search"
+                        value={orgSearchQuery}
+                        onChange={(e) => setOrgSearchQuery(e.target.value)}
+                        placeholder="Buscar empresa..."
+                        aria-label="Buscar empresa"
+                        className="text-ink placeholder:text-ink-muted min-w-0 flex-1 bg-transparent text-xs outline-none"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {filteredOrganizations.length > 0 && (
                   <div className="max-h-48 space-y-0.5 overflow-y-auto">
-                    {organizations.map((org) => {
+                    {filteredOrganizations.map((org) => {
                       const isCurrentOrg = org.id === activeOrganizationId;
                       return (
                         <form key={org.id} action={selectOrganizationAction}>
@@ -567,7 +630,16 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
                                 size="xs"
                                 shape="circle"
                               />
-                              <span className="truncate">{org.name}</span>
+                              <span className="min-w-0 flex-1 leading-tight">
+                                <span className="block truncate font-semibold">
+                                  {org.name}
+                                </span>
+                                {org.roleName && (
+                                  <span className="text-ink-muted block truncate text-[11px] font-normal">
+                                    {org.roleName}
+                                  </span>
+                                )}
+                              </span>
                             </span>
                             {isCurrentOrg && (
                               <Check className="text-primary h-3.5 w-3.5 shrink-0" />
@@ -578,15 +650,46 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
                     })}
                   </div>
                 )}
+
+                {organizations.length > 5 &&
+                  filteredOrganizations.length === 0 && (
+                    <p className="text-ink-muted px-2 py-2 text-center text-[11px]">
+                      Sin coincidencias
+                    </p>
+                  )}
+
                 <div className="border-line my-1 border-t" />
+
+                {organizations.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowOrgMenu(false);
+                      setShowGrupoModal(true);
+                    }}
+                    className="text-ink hover:bg-surface-sunken flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold transition-colors"
+                  >
+                    <LayoutGrid className="text-ink-muted h-3.5 w-3.5 shrink-0" />
+                    <span>Resumen del grupo</span>
+                  </button>
+                )}
+
                 <Link
-                  href="/accesos"
+                  href="/accesos?stay=1"
                   onClick={() => setShowOrgMenu(false)}
                   className="text-ink hover:bg-surface-sunken flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold transition-colors"
                 >
-                  <span>Accesos a empresa</span>
+                  <span className="flex min-w-0 items-center gap-2">
+                    <ArrowRightLeft className="text-ink-muted h-3.5 w-3.5 shrink-0" />
+                    <span className="min-w-0 leading-tight">
+                      <span className="block truncate">Accesos a empresa</span>
+                      <span className="text-ink-muted block truncate text-[10px] font-normal">
+                        Invitaciones, salir de una empresa, crear o...
+                      </span>
+                    </span>
+                  </span>
                   {pendingInvitationsCount > 0 && (
-                    <span className="bg-primary text-on-primary rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums">
+                    <span className="bg-primary text-on-primary shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums">
                       {pendingInvitationsCount}
                     </span>
                   )}
@@ -622,52 +725,76 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
                     <Link
                       href="/dashboard/cotizaciones"
                       onClick={() => setShowCrearMenu(false)}
-                      className="text-ink hover:bg-surface-sunken flex h-8 items-center gap-2 rounded-lg px-2.5 text-xs font-semibold transition-colors"
+                      className="text-ink hover:bg-surface-sunken flex min-h-8 items-center justify-between gap-2 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors"
                     >
-                      <FilePlus2
-                        className="text-primary-ink h-3.5 w-3.5"
-                        strokeWidth={1.75}
-                      />
-                      <span>Cotización</span>
+                      <span className="flex min-w-0 items-center gap-2">
+                        <FilePlus2
+                          className="text-primary-ink h-3.5 w-3.5 shrink-0"
+                          strokeWidth={1.75}
+                        />
+                        <span className="truncate">Cotización</span>
+                      </span>
+                      <span className="border-line bg-surface-raised text-ink-muted shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-bold">
+                        Pronto
+                      </span>
                     </Link>
                   )}
                   {hasModule("clientes") && (
                     <Link
                       href="/dashboard/clientes"
                       onClick={() => setShowCrearMenu(false)}
-                      className="text-ink hover:bg-surface-sunken flex h-8 items-center gap-2 rounded-lg px-2.5 text-xs font-semibold transition-colors"
+                      className="text-ink hover:bg-surface-sunken flex min-h-8 items-center justify-between gap-2 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors"
                     >
-                      <Users
-                        className="text-primary-ink h-3.5 w-3.5"
-                        strokeWidth={1.75}
-                      />
-                      <span>Cliente</span>
+                      <span className="flex min-w-0 items-center gap-2">
+                        <Users
+                          className="text-primary-ink h-3.5 w-3.5 shrink-0"
+                          strokeWidth={1.75}
+                        />
+                        <span className="truncate">Cliente</span>
+                      </span>
+                      <span className="border-line bg-surface-raised text-ink-muted shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-bold">
+                        Pronto
+                      </span>
                     </Link>
                   )}
                   {hasModule("inventario") && (
                     <Link
                       href="/dashboard/inventario"
                       onClick={() => setShowCrearMenu(false)}
-                      className="text-ink hover:bg-surface-sunken flex h-8 items-center gap-2 rounded-lg px-2.5 text-xs font-semibold transition-colors"
+                      className="text-ink hover:bg-surface-sunken flex min-h-8 items-center justify-between gap-2 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors"
                     >
-                      <Box
-                        className="text-primary-ink h-3.5 w-3.5"
-                        strokeWidth={1.75}
-                      />
-                      <span>Movimiento de inventario</span>
+                      <span className="flex min-w-0 items-center gap-2">
+                        <Box
+                          className="text-primary-ink h-3.5 w-3.5 shrink-0"
+                          strokeWidth={1.75}
+                        />
+                        <span className="truncate">
+                          Movimiento de inventario
+                        </span>
+                      </span>
+                      <span className="border-line bg-surface-raised text-ink-muted shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-bold">
+                        Pronto
+                      </span>
                     </Link>
                   )}
                   {hasModule("biblioteca_academia") && (
                     <Link
                       href="/dashboard/academia"
                       onClick={() => setShowCrearMenu(false)}
-                      className="text-ink hover:bg-surface-sunken flex h-8 items-center gap-2 rounded-lg px-2.5 text-xs font-semibold transition-colors"
+                      className="text-ink hover:bg-surface-sunken flex min-h-8 items-center justify-between gap-2 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors"
                     >
-                      <GraduationCap
-                        className="text-primary-ink h-3.5 w-3.5"
-                        strokeWidth={1.75}
-                      />
-                      <span>Artículo de la Biblioteca</span>
+                      <span className="flex min-w-0 items-center gap-2">
+                        <GraduationCap
+                          className="text-primary-ink h-3.5 w-3.5 shrink-0"
+                          strokeWidth={1.75}
+                        />
+                        <span className="truncate">
+                          Artículo de la Biblioteca
+                        </span>
+                      </span>
+                      <span className="border-line bg-surface-raised text-ink-muted shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-bold">
+                        Pronto
+                      </span>
                     </Link>
                   )}
                 </div>
@@ -1107,7 +1234,7 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
                 return (
                   <Link
                     key={org.id}
-                    href="/accesos"
+                    href="/accesos?stay=1"
                     onClick={() => setShowGrupoModal(false)}
                     className={`flex items-center justify-between rounded-xl border p-3 transition-colors ${
                       isAct

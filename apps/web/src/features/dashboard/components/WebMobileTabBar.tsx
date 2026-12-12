@@ -8,11 +8,13 @@ import {
   ArrowRightLeft,
   ExternalLink,
   HelpCircle,
+  Keyboard,
   LayoutGrid,
   Lightbulb,
   Lock,
   LogOut,
   Settings,
+  User,
   Users,
   X,
 } from "lucide-react";
@@ -27,7 +29,9 @@ import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { logoutAction } from "@/features/auth/actions/auth.actions";
 import type { UserOrganization } from "@/features/tenants/types/tenants.types";
 import type { PlanLockedModule } from "../services/modules.service";
+import { KeyboardShortcutsModal } from "./KeyboardShortcutsModal";
 import { DashboardModuleIcon } from "./module-icons";
+import { MyProfileModal } from "./MyProfileModal";
 
 export interface WebMobileTabBarProps {
   allowedModules?: CanonicalModuleCode[];
@@ -41,6 +45,7 @@ export interface WebMobileTabBarProps {
   user?: {
     nombre: string;
     correo: string;
+    documento?: string | null;
   };
   activeProfile?: {
     nombre: string;
@@ -106,6 +111,8 @@ export function WebMobileTabBar({
   const [showMore, setShowMore] = useState(false);
   const [showAccountPanel, setShowAccountPanel] = useState(false);
   const [showHelpModal, setShowHelpModal] = useState(false);
+  const [showProfileModal, setShowProfileModal] = useState(false);
+  const [showShortcutsModal, setShowShortcutsModal] = useState(false);
   const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
   const [dragOffsetY, setDragOffsetY] = useState(0);
 
@@ -533,9 +540,53 @@ export function WebMobileTabBar({
 
                 {/* Acciones de cuenta */}
                 <div className="border-line bg-surface divide-line flex flex-col divide-y overflow-hidden rounded-2xl border">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      closeMoreDrawer(false, true);
+                      setShowProfileModal(true);
+                    }}
+                    className="text-ink hover:bg-surface-sunken flex min-h-[44px] w-full cursor-pointer items-center gap-3 px-4 py-3 text-left text-xs font-semibold transition-colors"
+                  >
+                    <User
+                      className="text-ink-muted h-4 w-4 shrink-0"
+                      strokeWidth={1.75}
+                    />
+                    <span className="min-w-0 leading-tight">
+                      <span className="block font-bold">Mi perfil</span>
+                      <span className="text-ink-muted block text-[11px] font-normal">
+                        Tus datos y tus empresas
+                      </span>
+                    </span>
+                  </button>
+
+                  {canAccessConfig && (
+                    <Link
+                      href="/dashboard/configuraciones/seguridad"
+                      onClick={(e) =>
+                        handleDrawerLinkClick(
+                          e,
+                          "/dashboard/configuraciones/seguridad",
+                        )
+                      }
+                      className="text-ink hover:bg-surface-sunken flex min-h-[44px] items-center gap-3 px-4 py-3 text-xs font-semibold transition-colors"
+                    >
+                      <Lock
+                        className="text-ink-muted h-4 w-4 shrink-0"
+                        strokeWidth={1.75}
+                      />
+                      <span className="min-w-0 leading-tight">
+                        <span className="block font-bold">Seguridad</span>
+                        <span className="text-ink-muted block text-[11px] font-normal">
+                          Verificación en 2 pasos y sesiones
+                        </span>
+                      </span>
+                    </Link>
+                  )}
+
                   <Link
-                    href="/accesos"
-                    onClick={(e) => handleDrawerLinkClick(e, "/accesos")}
+                    href="/accesos?stay=1"
+                    onClick={(e) => handleDrawerLinkClick(e, "/accesos?stay=1")}
                     className="text-ink hover:bg-surface-sunken flex min-h-[44px] items-center justify-between gap-3 px-4 py-3 text-xs font-semibold transition-colors"
                   >
                     <span className="flex items-center gap-3">
@@ -551,6 +602,21 @@ export function WebMobileTabBar({
                       </span>
                     )}
                   </Link>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      closeMoreDrawer(false, true);
+                      setShowShortcutsModal(true);
+                    }}
+                    className="text-ink hover:bg-surface-sunken flex min-h-[44px] w-full cursor-pointer items-center gap-3 px-4 py-3 text-left text-xs font-semibold transition-colors"
+                  >
+                    <Keyboard
+                      className="text-ink-muted h-4 w-4 shrink-0"
+                      strokeWidth={1.75}
+                    />
+                    <span>Atajos de teclado</span>
+                  </button>
 
                   <div className="flex min-h-[44px] items-center justify-between gap-3 px-4 py-2">
                     <span className="text-ink text-xs font-semibold">
@@ -808,6 +874,24 @@ export function WebMobileTabBar({
           </div>
         </div>
       )}
+
+      <MyProfileModal
+        isOpen={showProfileModal}
+        onClose={() => setShowProfileModal(false)}
+        user={{
+          nombre: userName,
+          correo: user?.correo ?? "",
+          documento: user?.documento ?? null,
+        }}
+        userRole={activeRoleName}
+        companyName={activeCompanyName}
+        organizations={organizations}
+      />
+
+      <KeyboardShortcutsModal
+        isOpen={showShortcutsModal}
+        onClose={() => setShowShortcutsModal(false)}
+      />
     </>
   );
 }

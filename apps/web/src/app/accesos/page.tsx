@@ -16,7 +16,7 @@ interface AccesosPageProps {
 
 export default async function AccesosPage({ searchParams }: AccesosPageProps) {
   const [
-    { userId, organizations, totalActiveCount },
+    { userId, organizations, lastOrganizationId },
     onboarding,
     cookieStore,
     resolvedSearchParams,
@@ -48,8 +48,7 @@ export default async function AccesosPage({ searchParams }: AccesosPageProps) {
   if (
     !shouldStay &&
     !hasActiveCookie &&
-    totalActiveCount === 1 &&
-    organizations.length === 1
+    (organizations.length === 1 || Boolean(lastOrganizationId))
   ) {
     redirect("/accesos/auto");
   }

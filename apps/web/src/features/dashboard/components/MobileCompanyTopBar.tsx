@@ -171,7 +171,7 @@ export function MobileCompanyTopBar({
             <div className="border-line my-1.5 border-t" />
 
             <Link
-              href="/accesos"
+              href="/accesos?stay=1"
               onClick={() => setOpen(false)}
               className="text-ink hover:bg-surface-sunken flex min-h-[44px] items-center justify-between gap-2.5 rounded-xl px-2.5 py-2 transition-colors"
             >

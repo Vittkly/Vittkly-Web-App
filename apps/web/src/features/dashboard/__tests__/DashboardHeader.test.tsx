@@ -3,6 +3,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 
 const mockSetTheme = vi.fn();
+const mockPush = vi.fn();
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({
+    push: mockPush,
+    replace: vi.fn(),
+  }),
+}));
+
+vi.mock("@/features/auth/actions/auth.actions", () => ({
+  logoutAction: vi.fn(),
+}));
 
 vi.mock("next-themes", () => ({
   useTheme: () => ({
@@ -16,6 +28,8 @@ import { DashboardHeader } from "../components/DashboardHeader";
 describe("DashboardHeader", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.localStorage.clear();
+    vi.unstubAllEnvs();
   });
 
   it("no muestra badge falso '1' ni alertas ficticias cuando notificationCount es 0 o se omite", () => {
@@ -162,7 +176,7 @@ describe("DashboardHeader", () => {
       btn.className.includes("min-[900px]:hidden"),
     );
     expect(mobileSearchBtn).toBeDefined();
-    expect(mobileSearchBtn).toBeDisabled();
+    expect(mobileSearchBtn).not.toBeDisabled();
     expect(mobileSearchBtn?.className).toContain("h-11");
     expect(mobileSearchBtn?.className).toContain("w-11");
     expect(mobileSearchBtn?.className).toContain("rounded-xl");
@@ -171,8 +185,190 @@ describe("DashboardHeader", () => {
       btn.textContent?.includes("Ctrl K"),
     );
     expect(desktopSearchBtn).toBeDefined();
-    expect(desktopSearchBtn).toBeDisabled();
+    expect(desktopSearchBtn).not.toBeDisabled();
     expect(desktopSearchBtn).toHaveTextContent("Buscar...");
     expect(desktopSearchBtn).toHaveTextContent("Ctrl K");
+
+    fireEvent.click(desktopSearchBtn!);
+    expect(
+      screen.getByRole("dialog", { name: "Buscador global" }),
+    ).toBeInTheDocument();
+  });
+
+  it("muestra badge PRUEBAS en staging/preview y no en production", () => {
+    vi.stubEnv("NEXT_PUBLIC_APP_ENV", "staging");
+    const { rerender } = render(<DashboardHeader />);
+    expect(screen.getByText("PRUEBAS")).toBeInTheDocument();
+
+    vi.stubEnv("NEXT_PUBLIC_APP_ENV", "production");
+    rerender(<DashboardHeader />);
+    expect(screen.queryByText("PRUEBAS")).not.toBeInTheDocument();
+  });
+
+  it("permite ocultar avisos 1x1, marcar todos como listos y restaurar avisos ocultos en localStorage", () => {
+    render(
+      <DashboardHeader
+        user={{ id: "usr-1", nombre: "Prueba", correo: "p@v.com" }}
+        activeOrganizationId="emp-1"
+        avisos={[
+          {
+            id: "trabajos-vencidos",
+            moduleCode: "trabajos",
+            moduleLabel: "TRABAJOS",
+            title: "1 servicio con fecha vencida",
+            description: "OT-001 · Limpieza",
+            href: "/dashboard/trabajos",
+            severity: "urgent",
+            count: 1,
+          },
+          {
+            id: "agenda-hoy",
+            moduleCode: "calendario",
+            moduleLabel: "AGENDA",
+            title: "2 servicios programados para hoy",
+            description: "El primero inicia a las 09:00.",
+            href: "/dashboard/calendario",
+            severity: "info",
+            count: 2,
+          },
+        ]}
+      />,
+    );
+
+    const bell = screen.getByRole("button", { name: /Avisos: 2 por atender/i });
+    fireEvent.click(bell);
+
+    expect(screen.getByText("TRABAJOS")).toBeInTheDocument();
+    expect(screen.getByText("AGENDA")).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Marcar como listo: 1 servicio con fecha vencida",
+      }),
+    );
+    expect(
+      screen.queryByText("1 servicio con fecha vencida"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Mostrar avisos ocultos \(1\)/i }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Mostrar avisos ocultos \(1\)/i }),
+    );
+    expect(
+      screen.getByText("1 servicio con fecha vencida"),
+    ).toBeInTheDocument();
+
+    fireEvent.keyDown(
+      screen.getByRole("button", { name: /Marcar todos como listos/i }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: /Marcar todos como listos/i }),
+    );
+    expect(screen.getByText("No tienes avisos pendientes")).toBeInTheDocument();
+    expect(
+      JSON.parse(
+        window.localStorage.getItem("vittkly_dismissed_avisos_usr-1_emp-1") ??
+          "[]",
+      ),
+    ).toEqual(["trabajos-vencidos", "agenda-hoy"]);
+  });
+
+  it("ignora JSON corrupto en localStorage para avisos ocultos", () => {
+    window.localStorage.setItem(
+      "vittkly_dismissed_avisos_usr-1_emp-1",
+      "{bad-json",
+    );
+    render(
+      <DashboardHeader
+        user={{ id: "usr-1", nombre: "Prueba", correo: "p@v.com" }}
+        activeOrganizationId="emp-1"
+        avisos={[
+          {
+            id: "trabajos-vencidos-1-OT-001",
+            moduleCode: "trabajos",
+            moduleLabel: "TRABAJOS",
+            title: "1 servicio con fecha vencida",
+            description: "OT-001 · Limpieza",
+            href: "/dashboard/trabajos",
+            severity: "urgent",
+            count: 1,
+          },
+        ]}
+      />,
+    );
+    expect(
+      screen.getByRole("button", { name: /Avisos: 1 por atender/i }),
+    ).toBeInTheDocument();
+  });
+
+  it("abre Mi cuenta desde el saludo y abre Mi perfil y Atajos de teclado; atajos '/' y 'Ctrl+K' se ignoran dentro de inputs o con otro modal abierto", () => {
+    render(
+      <div>
+        <input aria-label="Campo externo" />
+        <DashboardHeader
+          user={{
+            id: "usr-1",
+            nombre: "Prueba Plan Crece",
+            correo: "plan@v.com",
+            documento: "DNI 12345678",
+          }}
+          userRole="Administrador"
+          activeOrganizationName="Vitta Kleanly"
+          organizations={[
+            {
+              id: "org-1",
+              name: "Vitta Kleanly",
+              roleName: "Propietario",
+              isOwner: true,
+            },
+          ]}
+          canAccessConfig
+        />
+      </div>,
+    );
+
+    // '/' y 'Ctrl+K' dentro de input no abren el buscador; '/' con modificador tampoco
+    const extInput = screen.getByLabelText("Campo externo");
+    fireEvent.keyDown(extInput, { key: "/" });
+    fireEvent.keyDown(extInput, { key: "k", ctrlKey: true });
+    fireEvent.keyDown(document, { key: "/", ctrlKey: true });
+    expect(
+      screen.queryByRole("dialog", { name: "Buscador global" }),
+    ).not.toBeInTheDocument();
+
+    // Ctrl+K fuera de input sí abre el buscador
+    fireEvent.keyDown(document, { key: "k", ctrlKey: true });
+    expect(
+      screen.getByRole("dialog", { name: "Buscador global" }),
+    ).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    // Clic en Mi cuenta abre popover
+    fireEvent.click(screen.getByRole("button", { name: "Mi cuenta" }));
+    expect(
+      screen.getByRole("dialog", { name: "Mi cuenta" }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Mi perfil/i }));
+    expect(
+      screen.getByRole("dialog", { name: /Mi perfil/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("DNI 12345678")).toBeInTheDocument();
+
+    // Con otro modal abierto, Ctrl+K no abre el buscador
+    fireEvent.keyDown(document, { key: "k", ctrlKey: true });
+    expect(
+      screen.queryByRole("dialog", { name: "Buscador global" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Mi cuenta" }));
+    fireEvent.click(screen.getByRole("button", { name: /Atajos de teclado/i }));
+    expect(
+      screen.getByRole("dialog", { name: /Atajos de teclado/i }),
+    ).toBeInTheDocument();
   });
 });

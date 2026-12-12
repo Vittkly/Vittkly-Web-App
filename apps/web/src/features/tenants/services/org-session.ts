@@ -28,22 +28,26 @@ export async function clearActiveOrganizationCookie() {
 }
 
 /**
- * Post-autenticación: con una sola empresa entra directo; con varias limpia la selección previa
- * y exige elegir (la última usada se destaca en `/select-org`).
+ * Post-autenticación: con una sola empresa entra directo; con varias entra a la última usada
+ * si sigue siendo válida, o limpia la selección previa y exige elegir en `/accesos`.
  */
 export async function initializeOrganizationContext(): Promise<
   "ready" | "select"
 > {
-  const { userId, organizations, totalActiveCount } =
+  const { userId, organizations, lastOrganizationId } =
     await getOrganizationOptions();
-  const only =
-    totalActiveCount === 1 && organizations.length === 1
-      ? organizations[0]
-      : undefined;
+  const targetOrgId =
+    organizations.length === 1
+      ? organizations[0]?.id
+      : organizations.length > 1 &&
+          lastOrganizationId &&
+          organizations.some((o) => o.id === lastOrganizationId)
+        ? lastOrganizationId
+        : undefined;
 
-  if (userId && only) {
-    await setActiveOrganizationCookies(only.id);
-    await persistLastOrganization(userId, only.id);
+  if (userId && targetOrgId) {
+    await setActiveOrganizationCookies(targetOrgId);
+    await persistLastOrganization(userId, targetOrgId);
     return "ready";
   }
 

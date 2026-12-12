@@ -89,7 +89,7 @@ export async function verifyStaffAccess(): Promise<StaffAccessStatus> {
       .eq("usuario_id", user.id)
       .eq("activo", true);
 
-    if (memberships && memberships.some((m) => m.acceso_web)) {
+    if (memberships && memberships.length > 0) {
       hasActiveWebMembership = true;
     }
   } catch (err) {

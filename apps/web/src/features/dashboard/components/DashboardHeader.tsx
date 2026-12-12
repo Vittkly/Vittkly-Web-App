@@ -2,6 +2,7 @@
 
 import React, {
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -9,6 +10,8 @@ import React, {
 import Link from "next/link";
 import {
   Bell,
+  Check,
+  ChevronRight,
   HelpCircle,
   Lightbulb,
   Search,
@@ -16,9 +19,40 @@ import {
   X,
   ExternalLink,
 } from "lucide-react";
+import type { CanonicalModuleCode } from "@vittkly/shared";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import type { UserOrganization } from "@/features/tenants/types/tenants.types";
+import type { AvisoItem } from "../services/avisos.service";
+import type { PlanLockedModule } from "../services/modules.service";
+import { AccountMenuPopover } from "./AccountMenuPopover";
+import {
+  type DashboardShellUser,
+  useDashboardShell,
+} from "./DashboardShellContext";
+import { GlobalSearchModal } from "./GlobalSearchModal";
+import { hasOpenModalDialog, isEditableTarget } from "./keyboard-shortcuts";
+import { KeyboardShortcutsModal } from "./KeyboardShortcutsModal";
+import { MyProfileModal } from "./MyProfileModal";
 
 const emptySubscribe = () => () => {};
+
+function getDismissedAvisosKey(userId?: string, empresaId?: string): string {
+  return `vittkly_dismissed_avisos_${userId || "anon"}_${empresaId || "default"}`;
+}
+
+function readDismissedIds(key: string): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed)
+      ? parsed.filter((id): id is string => typeof id === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}
 
 export interface DashboardHeaderProps {
   title?: string;
@@ -28,6 +62,13 @@ export interface DashboardHeaderProps {
   userRole?: string;
   moduleCode?: string;
   notificationCount?: number;
+  avisos?: AvisoItem[];
+  user?: DashboardShellUser;
+  organizations?: UserOrganization[];
+  activeOrganizationId?: string;
+  activeOrganizationName?: string;
+  allowedModules?: CanonicalModuleCode[];
+  planLockedModules?: PlanLockedModule[];
   canAccessConfig?: boolean;
   canAccessAcademy?: boolean;
 }
@@ -36,17 +77,79 @@ export function DashboardHeader({
   title = "Inicio",
   subtitle = "Resumen del negocio: ventas, servicios, distritos y cobros",
   breadcrumb,
-  userName = "Andree",
-  userRole = "Administrador",
+  userName: propUserName,
+  userRole: propUserRole,
   notificationCount = 0,
-  canAccessConfig = true,
-  canAccessAcademy = true,
+  avisos: propAvisos,
+  user: propUser,
+  organizations: propOrganizations,
+  activeOrganizationId: propActiveOrgId,
+  activeOrganizationName: propActiveOrgName,
+  allowedModules: propAllowedModules,
+  planLockedModules: propPlanLockedModules,
+  canAccessConfig: propCanAccessConfig,
+  canAccessAcademy: propCanAccessAcademy,
 }: DashboardHeaderProps) {
+  const shell = useDashboardShell();
+
+  const resolvedUser: DashboardShellUser = propUser ??
+    shell?.user ?? {
+      id: "anon",
+      nombre: propUserName || "Andree",
+      correo: "",
+      documento: null,
+    };
+  const userName = propUserName ?? resolvedUser.nombre ?? "Andree";
+  const userRole = propUserRole ?? shell?.userRole ?? "Administrador";
+  const resolvedAvisos = useMemo(
+    () => propAvisos ?? shell?.avisos ?? [],
+    [propAvisos, shell?.avisos],
+  );
+  const resolvedOrgs = propOrganizations ?? shell?.organizations ?? [];
+  const resolvedOrgId =
+    propActiveOrgId ?? shell?.activeOrganizationId ?? "default";
+  const resolvedOrgName =
+    propActiveOrgName ??
+    shell?.activeOrganizationName ??
+    resolvedOrgs.find((o) => o.id === resolvedOrgId)?.name ??
+    "Mi empresa";
+  const resolvedAllowedModules =
+    propAllowedModules ?? shell?.allowedModules ?? [];
+  const resolvedPlanLockedModules =
+    propPlanLockedModules ?? shell?.planLockedModules ?? [];
+  const canAccessConfig = propCanAccessConfig ?? shell?.canAccessConfig ?? true;
+  const canAccessAcademy =
+    propCanAccessAcademy ?? shell?.canAccessAcademy ?? true;
+
   const [showHelpModal, setShowHelpModal] = useState(false);
   const [showAvisosPop, setShowAvisosPop] = useState(false);
+  const [showAccountPop, setShowAccountPop] = useState(false);
+  const [showSearchModal, setShowSearchModal] = useState(false);
+  const [showProfileModal, setShowProfileModal] = useState(false);
+  const [showShortcutsModal, setShowShortcutsModal] = useState(false);
+
+  const dismissedKey = getDismissedAvisosKey(resolvedUser.id, resolvedOrgId);
+  const [dismissedState, setDismissedState] = useState<{
+    key: string;
+    ids: string[];
+  }>(() => ({
+    key: dismissedKey,
+    ids: readDismissedIds(dismissedKey),
+  }));
+
+  const dismissedIds = useMemo(
+    () =>
+      dismissedState.key === dismissedKey
+        ? dismissedState.ids
+        : readDismissedIds(dismissedKey),
+    [dismissedState, dismissedKey],
+  );
+
   const avisosRef = useRef<HTMLDivElement>(null);
   const bellButtonRef = useRef<HTMLButtonElement>(null);
   const helpButtonRef = useRef<HTMLButtonElement>(null);
+  const accountRef = useRef<HTMLDivElement>(null);
+  const accountButtonRef = useRef<HTMLButtonElement>(null);
 
   const mounted = useSyncExternalStore(
     emptySubscribe,
@@ -54,21 +157,116 @@ export function DashboardHeader({
     () => false,
   );
 
-  const safeCount = Math.max(
+  const effectiveDismissedIds = useMemo(
+    () => (mounted ? dismissedIds : []),
+    [mounted, dismissedIds],
+  );
+
+  const visibleAvisos = useMemo(
+    () =>
+      resolvedAvisos.filter((item) => !effectiveDismissedIds.includes(item.id)),
+    [resolvedAvisos, effectiveDismissedIds],
+  );
+  const dismissedCount = resolvedAvisos.length - visibleAvisos.length;
+
+  const groupedAvisos = useMemo(() => {
+    const groups = new Map<string, AvisoItem[]>();
+    for (const aviso of visibleAvisos) {
+      const list = groups.get(aviso.moduleLabel) ?? [];
+      list.push(aviso);
+      groups.set(aviso.moduleLabel, list);
+    }
+    return Array.from(groups.entries());
+  }, [visibleAvisos]);
+
+  const fallbackCount = Math.max(
     0,
     Math.floor(Number.isFinite(notificationCount) ? notificationCount : 0),
   );
+  const safeCount =
+    resolvedAvisos.length > 0 ? visibleAvisos.length : fallbackCount;
 
+  const persistDismissed = (nextIds: string[]) => {
+    setDismissedState({ key: dismissedKey, ids: nextIds });
+    try {
+      window.localStorage.setItem(dismissedKey, JSON.stringify(nextIds));
+    } catch {
+      // Ignorar errores en modo privado restringido
+    }
+  };
+
+  const handleDismissAviso = (id: string) => {
+    if (dismissedIds.includes(id)) return;
+    persistDismissed([...dismissedIds, id]);
+  };
+
+  const handleDismissAll = () => {
+    const allIds = Array.from(
+      new Set([...dismissedIds, ...resolvedAvisos.map((a) => a.id)]),
+    );
+    persistDismissed(allIds);
+  };
+
+  const handleRestoreDismissed = () => {
+    persistDismissed([]);
+  };
+
+  // Atajos globales para Buscador (Ctrl/⌘ + K y /)
   useEffect(() => {
-    if (!showAvisosPop && !showHelpModal) return;
+    const handleGlobalSearchShortcut = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        if (
+          !showSearchModal &&
+          (isEditableTarget(e.target) || hasOpenModalDialog())
+        ) {
+          return;
+        }
+        e.preventDefault();
+        setShowAvisosPop(false);
+        setShowAccountPop(false);
+        setShowSearchModal((prev) => !prev);
+        return;
+      }
+
+      if (
+        e.key === "/" &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        !e.shiftKey
+      ) {
+        if (isEditableTarget(e.target) || hasOpenModalDialog()) return;
+        e.preventDefault();
+        setShowAvisosPop(false);
+        setShowAccountPop(false);
+        setShowSearchModal(true);
+      }
+    };
+
+    document.addEventListener("keydown", handleGlobalSearchShortcut);
+    return () =>
+      document.removeEventListener("keydown", handleGlobalSearchShortcut);
+  }, [showSearchModal]);
+
+  // Cerrar popovers / ayuda con clic fuera o Escape
+  useEffect(() => {
+    if (!showAvisosPop && !showHelpModal && !showAccountPop) return;
 
     const handlePointerDown = (e: PointerEvent) => {
+      const target = e.target as Node;
       if (
         showAvisosPop &&
         avisosRef.current &&
-        !avisosRef.current.contains(e.target as Node)
+        !avisosRef.current.contains(target)
       ) {
         setShowAvisosPop(false);
+      }
+      if (
+        showAccountPop &&
+        accountRef.current &&
+        !accountRef.current.contains(target)
+      ) {
+        setShowAccountPop(false);
       }
     };
 
@@ -77,6 +275,11 @@ export function DashboardHeader({
       if (showHelpModal) {
         setShowHelpModal(false);
         helpButtonRef.current?.focus();
+        return;
+      }
+      if (showAccountPop) {
+        setShowAccountPop(false);
+        accountButtonRef.current?.focus();
         return;
       }
       if (showAvisosPop) {
@@ -91,7 +294,7 @@ export function DashboardHeader({
       document.removeEventListener("pointerdown", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [showAvisosPop, showHelpModal]);
+  }, [showAvisosPop, showHelpModal, showAccountPop]);
 
   const firstName = userName.trim().split(" ")[0] || userName;
 
@@ -124,6 +327,9 @@ export function DashboardHeader({
         .filter(Boolean)
     : [];
 
+  const appEnv = process.env.NEXT_PUBLIC_APP_ENV;
+  const isPreviewOrStaging = appEnv === "staging" || appEnv === "preview";
+
   return (
     <>
       <header className="page-head border-line bg-surface-raised flex flex-nowrap items-center justify-between gap-3 border-b px-4 py-3 transition-colors min-[900px]:flex-wrap min-[900px]:gap-4 min-[900px]:px-6 min-[900px]:py-4">
@@ -144,22 +350,29 @@ export function DashboardHeader({
               </ol>
             </nav>
           )}
-          <h1 className="text-ink font-sans text-xl font-bold tracking-tight min-[900px]:text-2xl">
-            {title}
-          </h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-ink font-sans text-xl font-bold tracking-tight min-[900px]:text-2xl">
+              {title}
+            </h1>
+            {isPreviewOrStaging && (
+              <span className="bg-warning-soft text-warning-ink border-warning/30 rounded-full border px-2 py-0.5 font-mono text-[10px] font-extrabold tracking-wider uppercase">
+                PRUEBAS
+              </span>
+            )}
+          </div>
           <p className="text-ink-muted hidden max-w-xl text-xs leading-relaxed min-[900px]:block sm:text-sm">
             {subtitle}
           </p>
         </div>
 
-        {/* Centro: Barra de búsqueda visual (sin acción todavía) */}
+        {/* Centro: Barra de búsqueda global */}
         <div className="hidden flex-1 justify-center min-[900px]:flex">
           <button
             type="button"
-            disabled
+            onClick={() => setShowSearchModal(true)}
             aria-label="Buscar"
-            title="Búsqueda global (próximamente)"
-            className="border-line bg-surface-sunken text-ink-muted flex h-9 w-full max-w-xs cursor-default items-center justify-between gap-3 rounded-xl border px-3 text-xs transition-colors"
+            title="Buscar en toda la Central (Ctrl + K)"
+            className="border-line bg-surface-sunken text-ink-muted hover:border-primary hover:text-ink flex h-9 w-full max-w-xs cursor-pointer items-center justify-between gap-3 rounded-xl border px-3 text-xs transition-colors"
           >
             <span className="flex items-center gap-2">
               <Search className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
@@ -171,25 +384,51 @@ export function DashboardHeader({
           </button>
         </div>
 
-        {/* Lado Derecho: Saludo, Fecha y Grupo de Íconos */}
+        {/* Lado Derecho: Saludo (Mi cuenta), Fecha y Grupo de Íconos */}
         <div className="ml-auto flex shrink-0 items-center gap-3">
-          {/* Bloque de texto alineado a la derecha */}
-          <div className="mr-1 hidden flex-col items-end leading-tight min-[900px]:flex">
-            <b className="text-ink text-xs font-bold">{greetingText}</b>
-            <span className="text-ink-muted text-[11px] font-semibold whitespace-nowrap">
-              {dateFormatted}
-            </span>
+          {/* Bloque de saludo con menú Mi cuenta */}
+          <div ref={accountRef} className="relative hidden min-[900px]:block">
+            <button
+              ref={accountButtonRef}
+              type="button"
+              onClick={() => {
+                setShowAvisosPop(false);
+                setShowAccountPop((prev) => !prev);
+              }}
+              aria-expanded={showAccountPop}
+              aria-haspopup="dialog"
+              aria-label="Mi cuenta"
+              title="Mi cuenta"
+              className="hover:bg-surface-sunken mr-1 flex cursor-pointer flex-col items-end rounded-xl px-2 py-1 text-right leading-tight transition-colors"
+            >
+              <b className="text-ink text-xs font-bold">{greetingText}</b>
+              <span className="text-ink-muted text-[11px] font-semibold whitespace-nowrap">
+                {dateFormatted}
+              </span>
+            </button>
+
+            {showAccountPop && (
+              <AccountMenuPopover
+                user={resolvedUser}
+                userRole={userRole}
+                companyName={resolvedOrgName}
+                canAccessConfig={canAccessConfig}
+                onClose={() => setShowAccountPop(false)}
+                onOpenProfile={() => setShowProfileModal(true)}
+                onOpenShortcuts={() => setShowShortcutsModal(true)}
+              />
+            )}
           </div>
 
           {/* Grupo de íconos */}
           <div className="flex flex-nowrap items-center gap-2">
-            {/* 0. Botón visual Buscar en móvil (< 900px) */}
+            {/* 0. Botón Buscar en móvil (< 900px) */}
             <button
               type="button"
-              disabled
+              onClick={() => setShowSearchModal(true)}
               aria-label="Buscar"
-              title="Búsqueda global (próximamente)"
-              className="border-line bg-surface-raised text-ink-muted flex h-11 w-11 shrink-0 cursor-default items-center justify-center rounded-xl border shadow-2xs transition-colors min-[900px]:hidden"
+              title="Buscar en toda la Central"
+              className="border-line bg-surface-raised text-ink hover:border-primary hover:bg-primary-soft hover:text-primary-ink flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border shadow-2xs transition-colors min-[900px]:hidden"
             >
               <Search className="h-4 w-4" strokeWidth={1.75} />
             </button>
@@ -200,6 +439,7 @@ export function DashboardHeader({
               type="button"
               onClick={() => {
                 setShowAvisosPop(false);
+                setShowAccountPop(false);
                 setShowHelpModal(true);
               }}
               className="border-line bg-surface-raised text-ink hover:border-primary hover:bg-primary-soft hover:text-primary-ink relative flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border text-sm font-extrabold shadow-2xs transition-colors min-[900px]:h-9 min-[900px]:w-9 min-[900px]:rounded-full"
@@ -214,7 +454,10 @@ export function DashboardHeader({
               <button
                 ref={bellButtonRef}
                 type="button"
-                onClick={() => setShowAvisosPop((prev) => !prev)}
+                onClick={() => {
+                  setShowAccountPop(false);
+                  setShowAvisosPop((prev) => !prev);
+                }}
                 aria-expanded={showAvisosPop}
                 className="border-line bg-surface-raised text-ink hover:border-primary hover:bg-primary-soft hover:text-primary-ink relative flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border shadow-2xs transition-colors min-[900px]:h-9 min-[900px]:w-9 min-[900px]:rounded-full"
                 title="Avisos y notificaciones"
@@ -235,58 +478,149 @@ export function DashboardHeader({
                 <div
                   role="dialog"
                   aria-label="Avisos"
-                  className="border-line bg-surface-raised shadow-2 animate-sc-in fixed inset-x-3 top-16 z-50 flex max-w-[calc(100vw-24px)] flex-col gap-3 rounded-2xl border p-4 sm:absolute sm:inset-x-auto sm:top-12 sm:right-0 sm:w-80"
+                  className="border-line bg-surface-raised shadow-2 animate-sc-in fixed inset-x-3 top-16 z-50 flex max-h-[80dvh] max-w-[calc(100vw-24px)] flex-col gap-3 rounded-2xl border p-4 sm:absolute sm:inset-x-auto sm:top-12 sm:right-0 sm:w-96"
                 >
-                  <div className="border-line flex items-center justify-between gap-2 border-b pb-2">
+                  <div className="border-line flex items-center justify-between gap-2 border-b pb-2.5">
                     <div className="flex flex-col">
                       <b className="text-ink text-xs font-bold">Avisos</b>
-                      <span className="text-ink-muted text-[11px]">
+                      <span className="text-ink-muted text-[11px] tabular-nums">
                         {safeCount > 0
                           ? `${safeCount} por atender`
                           : "Todo en orden"}
                       </span>
                     </div>
+                    <div className="flex items-center gap-2">
+                      {visibleAvisos.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleDismissAll}
+                          className="text-primary-ink cursor-pointer text-[11px] font-bold hover:underline"
+                        >
+                          Marcar todos como listos
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setShowAvisosPop(false)}
+                        className="text-ink-muted hover:text-ink hover:bg-surface-sunken cursor-pointer rounded-lg p-1"
+                        aria-label="Cerrar avisos"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex max-h-80 flex-col gap-3 overflow-y-auto pr-0.5">
+                    {groupedAvisos.length > 0 ? (
+                      groupedAvisos.map(([moduleLabel, items]) => (
+                        <div
+                          key={moduleLabel}
+                          className="flex flex-col gap-1.5"
+                        >
+                          <p className="text-ink-muted text-[10px] font-bold tracking-wider uppercase">
+                            {moduleLabel}
+                          </p>
+                          {items.map((aviso) => {
+                            const borderClass =
+                              aviso.severity === "urgent"
+                                ? "border-l-danger"
+                                : aviso.severity === "warning"
+                                  ? "border-l-warning"
+                                  : "border-l-primary";
+                            const badgeClass =
+                              aviso.severity === "urgent"
+                                ? "bg-danger-soft text-danger-ink"
+                                : aviso.severity === "warning"
+                                  ? "bg-warning-soft text-warning-ink"
+                                  : "bg-primary-soft text-primary-ink";
+
+                            return (
+                              <div
+                                key={aviso.id}
+                                className={`border-line bg-surface flex items-stretch gap-2 rounded-xl border border-l-4 ${borderClass} p-2.5 transition-colors`}
+                              >
+                                <Link
+                                  href={aviso.href}
+                                  onClick={() => setShowAvisosPop(false)}
+                                  className="hover:bg-surface-sunken/60 flex min-w-0 flex-1 items-center gap-2.5 rounded-lg p-0.5 transition-colors"
+                                >
+                                  <span
+                                    className={`flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full px-1.5 font-mono text-[11px] font-extrabold tabular-nums ${badgeClass}`}
+                                  >
+                                    {aviso.count}
+                                  </span>
+                                  <span className="min-w-0 flex-1 leading-snug">
+                                    <b className="text-ink block text-xs font-bold">
+                                      {aviso.title}
+                                    </b>
+                                    <span className="text-ink-muted line-clamp-2 block text-[11px]">
+                                      {aviso.description}
+                                    </span>
+                                  </span>
+                                  <ChevronRight className="text-ink-muted h-3.5 w-3.5 shrink-0" />
+                                </Link>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDismissAviso(aviso.id)}
+                                  aria-label={`Marcar como listo: ${aviso.title}`}
+                                  title="Marcar como listo"
+                                  className="border-line text-ink-muted hover:text-ink hover:bg-surface-sunken flex w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border transition-colors"
+                                >
+                                  <Check className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ))
+                    ) : safeCount === 0 ? (
+                      <div className="bg-surface-sunken/60 border-line rounded-xl border p-3 text-center">
+                        <b className="text-ink block text-xs font-bold">
+                          No tienes avisos pendientes
+                        </b>
+                        <p className="text-ink-muted mt-1 text-[11px] leading-relaxed">
+                          Cuando haya servicios vencidos, por programar o
+                          agendados para hoy, aparecerán aquí.
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="border-l-primary bg-primary-soft/40 border-line rounded-xl border border-l-4 p-2.5 text-xs">
+                        <b className="text-ink block">
+                          Tienes {safeCount}{" "}
+                          {safeCount === 1
+                            ? "aviso por atender"
+                            : "avisos por atender"}
+                        </b>
+                        <span className="text-ink-muted text-[11px]">
+                          Revisa las alertas desde tu panel principal.
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  {dismissedCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleRestoreDismissed}
+                      className="text-primary-ink cursor-pointer text-center text-[11px] font-bold hover:underline"
+                    >
+                      Mostrar avisos ocultos ({dismissedCount})
+                    </button>
+                  )}
+
+                  <div className="border-line flex flex-col gap-1.5 border-t pt-2">
+                    <p className="text-ink-muted text-[10px] leading-relaxed">
+                      Toca ✓ para ocultar un aviso ya atendido. Rojo: urgente ·
+                      Ámbar: por atender · Azul: informativo.
+                    </p>
                     <button
                       type="button"
                       onClick={() => setShowAvisosPop(false)}
-                      className="text-ink-muted hover:text-ink hover:bg-surface-sunken cursor-pointer rounded-lg p-1"
-                      aria-label="Cerrar avisos"
+                      className="text-primary-ink cursor-pointer pt-0.5 text-center text-[11px] font-bold hover:underline"
                     >
-                      <X className="h-3.5 w-3.5" />
+                      Cerrar avisos
                     </button>
                   </div>
-
-                  {safeCount === 0 ? (
-                    <div className="bg-surface-sunken/60 border-line rounded-xl border p-3 text-center">
-                      <b className="text-ink block text-xs font-bold">
-                        No tienes avisos pendientes
-                      </b>
-                      <p className="text-ink-muted mt-1 text-[11px] leading-relaxed">
-                        Cuando haya cobros vencidos, servicios sin programar,
-                        seguimientos o reclamos, aparecerán aquí.
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="border-l-primary bg-primary-soft/40 border-line rounded-xl border border-l-4 p-2.5 text-xs">
-                      <b className="text-ink block">
-                        Tienes {safeCount}{" "}
-                        {safeCount === 1
-                          ? "aviso por atender"
-                          : "avisos por atender"}
-                      </b>
-                      <span className="text-ink-muted text-[11px]">
-                        Revisa las alertas desde tu panel principal.
-                      </span>
-                    </div>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => setShowAvisosPop(false)}
-                    className="text-primary-ink cursor-pointer pt-1 text-center text-[11px] font-bold hover:underline"
-                  >
-                    Cerrar avisos
-                  </button>
                 </div>
               )}
             </div>
@@ -378,6 +712,30 @@ export function DashboardHeader({
           </div>
         </div>
       )}
+
+      <GlobalSearchModal
+        isOpen={showSearchModal}
+        onClose={() => setShowSearchModal(false)}
+        userId={resolvedUser.id}
+        empresaId={resolvedOrgId}
+        allowedModules={resolvedAllowedModules}
+        planLockedModules={resolvedPlanLockedModules}
+        canAccessConfig={canAccessConfig}
+      />
+
+      <MyProfileModal
+        isOpen={showProfileModal}
+        onClose={() => setShowProfileModal(false)}
+        user={resolvedUser}
+        userRole={userRole}
+        companyName={resolvedOrgName}
+        organizations={resolvedOrgs}
+      />
+
+      <KeyboardShortcutsModal
+        isOpen={showShortcutsModal}
+        onClose={() => setShowShortcutsModal(false)}
+      />
     </>
   );
 }

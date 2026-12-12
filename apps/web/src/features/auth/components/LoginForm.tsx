@@ -1,13 +1,12 @@
 "use client";
 
-import React, { useState, useEffect, useRef, useActionState } from "react";
+import React, { useState, useEffect, useActionState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Clock, Users, Smartphone, AlertCircle } from "lucide-react";
+import { Clock, Users, AlertCircle } from "lucide-react";
 import { loginAction } from "@/features/auth/actions/auth.actions";
 import { useOAuthSignIn } from "@/features/auth/hooks/useOAuthSignIn";
 import type { AuthActionState } from "@/features/auth/types/auth.types";
-import { MobileOnlyAccessModal } from "@/features/tenants/components/MobileOnlyAccessModal";
 import { AuthCard } from "./AuthCard";
 import { OAuthProviderIcon } from "./OAuthProviderIcon";
 
@@ -32,8 +31,6 @@ export function LoginForm() {
   const [emailValue, setEmailValue] = useState("");
   const [passwordValue, setPasswordValue] = useState("");
   const [now, setNow] = useState<number>(() => Date.now());
-  const [showTecModal, setShowTecModal] = useState(false);
-  const tecTriggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!state.blockedUntil) return;
@@ -296,16 +293,16 @@ export function LoginForm() {
         </button>
       </div>
 
-      {/* Tiles de Acceso Rápido: 2 columnas lado a lado; icono arriba + texto centrado en móvil */}
-      <div className="mt-1 grid grid-cols-2 gap-2">
+      {/* Tile de Acceso Rápido */}
+      <div className="mt-1 grid grid-cols-1 gap-2">
         <Link
           href="/invitado"
-          className="border-line bg-surface-raised hover:border-primary hover:bg-primary-soft focus-visible:outline-focus group flex min-h-[48px] cursor-pointer flex-col items-center justify-start gap-2 rounded-lg border px-2.5 py-3 text-center shadow-xs transition-all duration-150 hover:-translate-y-0.5 focus-visible:outline-2 sm:flex-row sm:items-center sm:justify-start sm:gap-2.5 sm:p-3 sm:text-left"
+          className="border-line bg-surface-raised hover:border-primary hover:bg-primary-soft focus-visible:outline-focus group flex min-h-[48px] cursor-pointer items-center justify-start gap-2.5 rounded-lg border p-3 text-left shadow-xs transition-all duration-150 hover:-translate-y-0.5 focus-visible:outline-2"
         >
           <span className="bg-primary-soft text-primary-ink group-hover:bg-surface-raised flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors">
             <Users className="h-4 w-4" aria-hidden="true" />
           </span>
-          <span className="flex min-w-0 flex-col items-center sm:items-start">
+          <span className="flex min-w-0 flex-col items-start">
             <b className="text-ink text-[0.76rem] leading-tight font-bold">
               Tengo una invitación
             </b>
@@ -314,34 +311,7 @@ export function LoginForm() {
             </small>
           </span>
         </Link>
-
-        <button
-          ref={tecTriggerRef}
-          type="button"
-          onClick={() => setShowTecModal(true)}
-          className="border-line bg-surface-raised hover:border-primary hover:bg-primary-soft focus-visible:outline-focus group flex min-h-[48px] cursor-pointer flex-col items-center justify-start gap-2 rounded-lg border px-2.5 py-3 text-center shadow-xs transition-all duration-150 hover:-translate-y-0.5 focus-visible:outline-2 sm:flex-row sm:items-center sm:justify-start sm:gap-2.5 sm:p-3 sm:text-left"
-        >
-          <span className="bg-primary-soft text-primary-ink group-hover:bg-surface-raised flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors">
-            <Smartphone className="h-4 w-4" aria-hidden="true" />
-          </span>
-          <span className="flex min-w-0 flex-col items-center sm:items-start">
-            <b className="text-ink text-[0.76rem] leading-tight font-bold">
-              Soy técnico
-            </b>
-            <small className="text-ink-muted text-[0.65rem] leading-tight">
-              Entra desde la app
-            </small>
-          </span>
-        </button>
       </div>
-
-      {/* Modal informativo de acceso exclusivo móvil */}
-      <MobileOnlyAccessModal
-        isOpen={showTecModal}
-        mode="login"
-        onClose={() => setShowTecModal(false)}
-        returnFocusRef={tecTriggerRef}
-      />
 
       {/* Términos y Privacidad */}
       <p className="text-ink-muted mt-1 text-center text-[0.72rem] leading-relaxed">

@@ -89,7 +89,7 @@ describe("MobileCompanyTopBar", () => {
     const accesosLink = within(dialog).getByRole("link", {
       name: /Accesos a empresa/i,
     });
-    expect(accesosLink).toHaveAttribute("href", "/accesos");
+    expect(accesosLink).toHaveAttribute("href", "/accesos?stay=1");
     expect(accesosLink.className).toContain("min-h-[44px]");
     expect(accesosLink).toHaveTextContent("3");
 

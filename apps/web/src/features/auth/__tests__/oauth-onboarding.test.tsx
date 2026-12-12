@@ -645,7 +645,7 @@ describe("OAuth Onboarding, Reclamación OTP, Activación y Limpieza Segura", ()
       expect(mockSetActiveOrg).toHaveBeenCalledWith(EMP_ID);
     });
 
-    it("activa cuenta OAuth con acceso_web=false (Solo app) -> limpia cookie y redirige a /accesos?stay=1", async () => {
+    it("activa cuenta OAuth con acceso_web=false y 0 pendientes restantes -> /dashboard con cookie activa (100% Web)", async () => {
       queryHandlers.invitaciones = (ctx) => {
         const isRemaining = ctx.filters.some(
           (f) => f.op === "neq" && f.col === "id",
@@ -666,10 +666,10 @@ describe("OAuth Onboarding, Reclamación OTP, Activación y Limpieza Segura", ()
 
       expect(res).toEqual({
         success: true,
-        data: { redirectUrl: "/accesos?stay=1" },
+        data: { redirectUrl: "/dashboard" },
       });
-      expect(mockClearActiveOrg).toHaveBeenCalled();
-      expect(mockSetActiveOrg).not.toHaveBeenCalled();
+      expect(mockSetActiveOrg).toHaveBeenCalledWith(EMP_ID);
+      expect(mockClearActiveOrg).not.toHaveBeenCalled();
     });
 
     it("activa cuenta OAuth con otra invitación pendiente -> limpia cookie y redirige a /accesos?stay=1", async () => {

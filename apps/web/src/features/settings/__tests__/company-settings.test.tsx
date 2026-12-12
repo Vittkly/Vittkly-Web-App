@@ -313,8 +313,10 @@ describe("Submódulo /dashboard/configuraciones/empresa (VIT-65)", () => {
       "https://cdn.example.com/cleanpro-logo.png",
     );
 
-    // Abrir modal "Resumen del grupo"
-    fireEvent.click(screen.getByRole("button", { name: "Resumen del grupo" }));
+    // Abrir modal "Resumen del grupo" desde el botón del footer del sidebar
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Resumen del grupo" })[1],
+    );
     const cleanProImagesInModal = screen.getAllByAltText(
       "Clean Pro",
     ) as HTMLImageElement[];

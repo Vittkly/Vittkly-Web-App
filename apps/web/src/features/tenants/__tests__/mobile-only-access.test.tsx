@@ -1,5 +1,5 @@
 import React, { useRef, useState } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { MobileOnlyAccessModal } from "../components/MobileOnlyAccessModal";
 import { AccesosEmpresaView } from "../components/AccesosEmpresaView";
@@ -134,7 +134,9 @@ describe("Acceso exclusivo desde la app móvil (MobileOnlyAccessModal + Accesos 
     expect(screen.queryByText(/App Store/i)).not.toBeInTheDocument();
   });
 
-  it("shows multi-company mobile-only banner in AccesosEmpresaView and opens personalized modal on company click", async () => {
+  it("allows entering any active company directly in AccesosEmpresaView even when acceso_web=false (100% Web)", async () => {
+    mockEnterCompanyAction.mockResolvedValue({ ok: true });
+
     const mobileOnlyData: MisAccesosData = {
       usuario: {
         id: "user-mob-1",
@@ -178,73 +180,45 @@ describe("Acceso exclusivo desde la app móvil (MobileOnlyAccessModal + Accesos 
 
     render(<AccesosEmpresaView data={mobileOnlyData} />);
 
-    // Banner visible aunque pertenezca a 2 empresas (corregido frente a totalEmpresas === 1)
-    const banner = screen.getByTestId("all-mobile-only-banner");
-    expect(banner).toBeInTheDocument();
-    expect(banner).toHaveTextContent(
-      /Tu usuario fue asignado únicamente a la app móvil/i,
-    );
-
-    // Badge correcto "Sin acceso" para (false, false) en lugar de "Solo web"
-    expect(screen.getByText("Sin acceso")).toBeInTheDocument();
+    // Sin banner de bloqueo móvil ni badges de "Solo app" / "Sin acceso"
+    expect(
+      screen.queryByTestId("all-mobile-only-banner"),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Solo app")).not.toBeInTheDocument();
+    expect(screen.queryByText("Sin acceso")).not.toBeInTheDocument();
     expect(screen.queryByText("Solo web")).not.toBeInTheDocument();
 
     // Sigue disponible el flujo para crear empresa propia
     expect(screen.getByText(/Crear una empresa/i)).toBeInTheDocument();
 
-    // Hacer clic en el botón del banner abre el modal y "Entendido" restaura el foco al botón
-    const bannerButton = screen.getByRole("button", {
-      name: /Ver cómo entrar en la app/i,
-    });
-    bannerButton.focus();
-    fireEvent.click(bannerButton);
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Entendido" }));
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    await new Promise((r) => setTimeout(r, 20));
-    expect(document.activeElement).toBe(bannerButton);
-
-    // Hacer clic en "ClimaTech Peru" abre el modal personalizado para esa empresa sin llamar enterCompanyAction
+    // Hacer clic en "ClimaTech Peru" llama enterCompanyAction directamente sin abrir modal móvil
     const climatechBtn = screen.getByRole("button", {
       name: /ClimaTech Peru/i,
     });
-    climatechBtn.focus();
     fireEvent.click(climatechBtn);
-    expect(mockEnterCompanyAction).not.toHaveBeenCalled();
-
-    const dialog = screen.getByRole("dialog");
-    expect(dialog).toHaveTextContent(/ClimaTech Peru/i);
-    expect(dialog).toHaveTextContent(/Supervisor de Ruta/i);
-
-    fireEvent.click(screen.getByRole("button", { name: "Entendido" }));
+    await waitFor(() => {
+      expect(mockEnterCompanyAction).toHaveBeenCalledWith("emp-1");
+    });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    await new Promise((r) => setTimeout(r, 20));
-    expect(document.activeElement).toBe(climatechBtn);
 
-    // Hacer clic en "Vitta Norte" (false, false) abre la variante de cero canales
-    fireEvent.click(screen.getByRole("button", { name: /Vitta Norte/i }));
-    expect(
-      screen.getByRole("heading", {
-        name: "Sin canales de acceso habilitados",
-      }),
-    ).toBeInTheDocument();
+    // Hacer clic en "Vitta Norte" también llama enterCompanyAction directamente
+    const vittaNorteBtn = screen.getByRole("button", { name: /Vitta Norte/i });
+    await waitFor(() => expect(vittaNorteBtn).not.toBeDisabled());
+    fireEvent.click(vittaNorteBtn);
+    await waitFor(() => {
+      expect(mockEnterCompanyAction).toHaveBeenCalledWith("emp-2");
+    });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("renders mode='login' modal from LoginForm with '← Volver a iniciar sesión'", () => {
+  it("does not render 'Soy técnico' mobile-only modal trigger in LoginForm", () => {
     render(<LoginForm />);
 
-    const btn = screen.getByRole("button", { name: /Soy técnico/i });
-    fireEvent.click(btn);
-
-    const dialog = screen.getByRole("dialog");
     expect(
-      screen.getByRole("heading", {
-        name: "Acceso exclusivo desde la app móvil",
-      }),
-    ).toBeInTheDocument();
-    expect(dialog).toHaveTextContent(/Selecciona tu empresa/i);
+      screen.queryByRole("button", { name: /Soy técnico/i }),
+    ).not.toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /Volver a iniciar sesión/i }),
+      screen.getByRole("link", { name: /Tengo una invitación/i }),
     ).toBeInTheDocument();
   });
 });

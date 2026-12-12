@@ -50,6 +50,7 @@ export interface DashboardContextResult {
     nombre: string;
     correo: string;
     avatarRuta: string | null;
+    documento?: string | null;
   };
   activeOrganization: {
     id: string;
@@ -673,6 +674,9 @@ export async function getDashboardContext(
         "Usuario Vittkly",
       correo: authUser.email || "",
       avatarRuta: usuarioRow?.avatar_ruta || null,
+      documento: usuarioRow?.numero_documento
+        ? `${usuarioRow.tipo_documento ? `${usuarioRow.tipo_documento} ` : ""}${usuarioRow.numero_documento}`
+        : null,
     },
     activeOrganization: {
       id: activeEmpresa.id,
@@ -730,6 +734,7 @@ export interface StaffDashboardContextResult {
     nombre: string;
     correo: string;
     avatarRuta: string | null;
+    documento?: string | null;
   };
   staffRole: "admin" | "soporte";
   roleLabel: string;

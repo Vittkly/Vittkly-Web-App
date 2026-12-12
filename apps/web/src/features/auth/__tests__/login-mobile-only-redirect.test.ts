@@ -36,6 +36,11 @@ vi.mock("@/lib/supabase/server", () => ({
       signInWithPassword: (...args: unknown[]) =>
         mockSignInWithPassword(...args),
       signOut: (...args: unknown[]) => mockSignOut(...args),
+      mfa: {
+        getAuthenticatorAssuranceLevel: async () => ({
+          data: { currentLevel: "aal1", nextLevel: "aal1" },
+        }),
+      },
     },
     from: () => ({
       select: () => ({
@@ -69,7 +74,7 @@ describe("loginAction — consistencia entre /login y /accesos", () => {
     });
   });
 
-  it("no cierra sesión y redirige a /accesos cuando solo existen membresías sin acceso_web", async () => {
+  it("no cierra sesión y redirige a /accesos cuando initializeOrganizationContext devuelve 'select' (ej. múltiples empresas sin última usada)", async () => {
     mockInitializeOrganizationContext.mockResolvedValue("select");
 
     const formData = new FormData();
