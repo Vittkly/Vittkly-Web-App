@@ -293,26 +293,6 @@ export function LoginForm() {
         </button>
       </div>
 
-      {/* Tile de Acceso Rápido */}
-      <div className="mt-1 grid grid-cols-1 gap-2">
-        <Link
-          href="/invitado"
-          className="border-line bg-surface-raised hover:border-primary hover:bg-primary-soft focus-visible:outline-focus group flex min-h-[48px] cursor-pointer items-center justify-start gap-2.5 rounded-lg border p-3 text-left shadow-xs transition-all duration-150 hover:-translate-y-0.5 focus-visible:outline-2"
-        >
-          <span className="bg-primary-soft text-primary-ink group-hover:bg-surface-raised flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors">
-            <Users className="h-4 w-4" aria-hidden="true" />
-          </span>
-          <span className="flex min-w-0 flex-col items-start">
-            <b className="text-ink text-[0.76rem] leading-tight font-bold">
-              Tengo una invitación
-            </b>
-            <small className="text-ink-muted text-[0.65rem] leading-tight">
-              Únete al equipo de tu empresa
-            </small>
-          </span>
-        </Link>
-      </div>
-
       {/* Términos y Privacidad */}
       <p className="text-ink-muted mt-1 text-center text-[0.72rem] leading-relaxed">
         Al continuar aceptas los{" "}
