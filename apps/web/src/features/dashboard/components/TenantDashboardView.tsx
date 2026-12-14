@@ -687,13 +687,13 @@ export function TenantDashboardView({
                     key={s.ym}
                     onClick={() => setActiveChartMonth(idx)}
                     aria-pressed={isSelected}
-                    aria-label={`${s.label} ${s.ym.slice(0, 4)}: S/ ${monthTotal.toLocaleString()}`}
+                    aria-label={`${s.label} ${s.ym.slice(0, 4)}: S/ ${monthTotal.toLocaleString("es-PE")}`}
                     className={`focus-visible:outline-focus flex h-full flex-1 cursor-pointer flex-col items-center justify-end rounded-lg p-1 transition-colors focus-visible:outline-2 ${
                       isSelected
                         ? "bg-surface-sunken"
                         : "hover:bg-surface-sunken/60"
                     }`}
-                    title={`${s.label} ${s.ym.slice(0, 4)}: S/ ${monthTotal.toLocaleString()}`}
+                    title={`${s.label} ${s.ym.slice(0, 4)}: S/ ${monthTotal.toLocaleString("es-PE")}`}
                   >
                     <span className="flex h-36 w-full items-end justify-center gap-0.5">
                       {showParticular && (
@@ -734,7 +734,9 @@ export function TenantDashboardView({
                       Particular:{" "}
                       <b className="text-ink font-mono tabular-nums">
                         S/{" "}
-                        {monthlySeries[activeChartMonth].part.toLocaleString()}
+                        {monthlySeries[activeChartMonth].part.toLocaleString(
+                          "es-PE",
+                        )}
                       </b>
                     </span>
                   )}
@@ -743,7 +745,9 @@ export function TenantDashboardView({
                       {showParticular ? "· " : ""}A365:{" "}
                       <b className="text-ink font-mono tabular-nums">
                         S/{" "}
-                        {monthlySeries[activeChartMonth].a365.toLocaleString()}
+                        {monthlySeries[activeChartMonth].a365.toLocaleString(
+                          "es-PE",
+                        )}
                       </b>
                     </span>
                   )}
@@ -756,7 +760,7 @@ export function TenantDashboardView({
                           ? monthlySeries[activeChartMonth].part
                           : 0) +
                         (showA365 ? monthlySeries[activeChartMonth].a365 : 0)
-                      ).toLocaleString()}
+                      ).toLocaleString("es-PE")}
                     </b>
                   </span>
                 </span>
@@ -788,10 +792,10 @@ export function TenantDashboardView({
                     <tr key={s.ym} className="hover:bg-surface-sunken/40">
                       <td className="text-ink p-2 font-medium">{s.label}</td>
                       <td className="text-ink p-2 text-right font-mono tabular-nums">
-                        S/ {s.part.toLocaleString()}
+                        S/ {s.part.toLocaleString("es-PE")}
                       </td>
                       <td className="text-ink p-2 text-right font-mono tabular-nums">
-                        S/ {s.a365.toLocaleString()}
+                        S/ {s.a365.toLocaleString("es-PE")}
                       </td>
                       <td className="text-ink p-2 text-right font-mono font-bold tabular-nums">
                         {s.sales}
