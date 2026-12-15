@@ -265,6 +265,9 @@ export async function registerAction(
     companyName: formData.get("companyName")?.toString() || "",
     rubro: formData.get("rubro")?.toString() || undefined,
     ciudad: formData.get("ciudad")?.toString() || undefined,
+    departamento: formData.get("departamento")?.toString() || undefined,
+    provincia: formData.get("provincia")?.toString() || undefined,
+    distrito: formData.get("distrito")?.toString() || undefined,
     ruc: formData.get("ruc")?.toString() || undefined,
     planCode: formData.get("planCode")?.toString() || "crece",
     periodo: formData.get("periodo")?.toString() || "mensual",
@@ -299,6 +302,9 @@ export async function registerAction(
     companyName,
     rubro,
     ciudad,
+    departamento,
+    provincia,
+    distrito,
     ruc,
     planCode,
     periodo,
@@ -355,6 +361,9 @@ export async function registerAction(
     periodo,
     rubro: rubro || null,
     ciudad: ciudad || null,
+    departamento: departamento || null,
+    provincia: provincia || null,
+    distrito: distrito || null,
   };
 
   // 1. Registro en Supabase Auth
@@ -486,6 +495,9 @@ export async function registerAction(
         p_plan_codigo: planCode,
         p_rubro: rubro || undefined,
         p_ciudad: ciudad || undefined,
+        p_departamento: departamento || undefined,
+        p_provincia: provincia || undefined,
+        p_distrito: distrito || undefined,
         p_modo: "plan_propio",
         p_periodo: periodo,
       });

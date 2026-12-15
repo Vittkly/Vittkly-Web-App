@@ -66,6 +66,14 @@ async function provisionPendingCompanyFromMetadata(
             typeof meta.plan_code === "string" ? meta.plan_code : "crece",
           p_rubro: typeof meta.rubro === "string" ? meta.rubro : undefined,
           p_ciudad: typeof meta.ciudad === "string" ? meta.ciudad : undefined,
+          p_departamento:
+            typeof meta.departamento === "string"
+              ? meta.departamento
+              : undefined,
+          p_provincia:
+            typeof meta.provincia === "string" ? meta.provincia : undefined,
+          p_distrito:
+            typeof meta.distrito === "string" ? meta.distrito : undefined,
           p_modo: "plan_propio",
           p_periodo:
             typeof meta.periodo === "string" ? meta.periodo : "mensual",

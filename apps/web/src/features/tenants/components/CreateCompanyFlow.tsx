@@ -2,12 +2,21 @@
 
 import React, { useState } from "react";
 import { Plus } from "lucide-react";
+import {
+  DEFAULT_UBIGEO_DEPARTAMENTO,
+  DEFAULT_UBIGEO_PROVINCIA,
+  formatUbigeoCiudad,
+} from "@vittkly/shared";
+import { UbigeoSelectGroup } from "@/components/ui/UbigeoSelectGroup";
 
 export interface NuevaEmpresaDraft {
   nombreEmpresa: string;
   ruc: string;
   rubro: string;
   ciudad: string;
+  departamento: string;
+  provincia: string;
+  distrito: string;
 }
 
 interface CreateCompanyFlowProps {
@@ -34,8 +43,23 @@ export function CreateCompanyFlow({
   );
   const [ruc, setRuc] = useState(initialDraft?.ruc ?? "");
   const [rucError, setRucError] = useState<string | null>(null);
+  const [distritoError, setDistritoError] = useState<string | null>(null);
   const [rubro, setRubro] = useState(initialDraft?.rubro ?? "");
-  const [ciudad, setCiudad] = useState(initialDraft?.ciudad ?? "");
+  const [departamento, setDepartamento] = useState(
+    initialDraft?.departamento || DEFAULT_UBIGEO_DEPARTAMENTO,
+  );
+  const [provincia, setProvincia] = useState(
+    initialDraft?.provincia || DEFAULT_UBIGEO_PROVINCIA,
+  );
+  const [distrito, setDistrito] = useState(initialDraft?.distrito ?? "");
+  const [ciudad, setCiudad] = useState(
+    initialDraft?.ciudad ||
+      formatUbigeoCiudad(
+        DEFAULT_UBIGEO_DEPARTAMENTO,
+        DEFAULT_UBIGEO_PROVINCIA,
+        "",
+      ),
+  );
 
   const handleCancel = () => {
     setIsOpen(false);
@@ -50,12 +74,21 @@ export function CreateCompanyFlow({
       setRucError("El RUC debe tener 11 dígitos numéricos.");
       return;
     }
+    if (!distrito.trim()) {
+      setDistritoError("Selecciona un distrito.");
+      return;
+    }
     setRucError(null);
+    setDistritoError(null);
     onContinueToPlan({
       nombreEmpresa: nombreEmpresa.trim(),
       ruc: cleanRuc,
       rubro: rubro.trim(),
-      ciudad: ciudad.trim(),
+      ciudad:
+        ciudad.trim() || formatUbigeoCiudad(departamento, provincia, distrito),
+      departamento,
+      provincia,
+      distrito,
     });
   };
 
@@ -138,16 +171,23 @@ export function CreateCompanyFlow({
         </div>
 
         <div>
-          <label htmlFor="nueva-empresa-ciudad" className={labelClass}>
-            CIUDAD
-          </label>
-          <input
-            id="nueva-empresa-ciudad"
-            type="text"
-            value={ciudad}
-            onChange={(e) => setCiudad(e.target.value)}
-            placeholder="Ej. Lima, Perú"
-            className={inputClass}
+          <UbigeoSelectGroup
+            idPrefix="nueva-empresa-ubigeo"
+            departamento={departamento}
+            provincia={provincia}
+            distrito={distrito}
+            distritoError={distritoError ?? undefined}
+            labelClassName={labelClass}
+            selectClassName={inputClass}
+            onChange={(next) => {
+              setDepartamento(next.departamento);
+              setProvincia(next.provincia);
+              setDistrito(next.distrito);
+              setCiudad(next.ciudad);
+              if (distritoError && next.distrito.trim()) {
+                setDistritoError(null);
+              }
+            }}
           />
         </div>
       </div>
@@ -155,7 +195,7 @@ export function CreateCompanyFlow({
       <div className="flex items-center justify-start gap-2 pt-1">
         <button
           type="submit"
-          disabled={!nombreEmpresa.trim()}
+          disabled={!nombreEmpresa.trim() || !distrito.trim()}
           className="bg-primary text-surface-sunken cursor-pointer rounded-lg px-4 py-2.5 text-sm font-semibold transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
         >
           Continuar: elegir plan

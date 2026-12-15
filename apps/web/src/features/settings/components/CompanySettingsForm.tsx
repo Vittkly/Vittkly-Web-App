@@ -17,10 +17,13 @@ import {
 import {
   BRAND_COLOR_PRESETS,
   OPERATION_MODEL_OPTIONS,
+  formatUbigeoCiudad,
+  parseUbigeoFromCiudad,
   sanitizeRucInput,
   validateOptionalRuc,
   type OperationModelCode,
 } from "@vittkly/shared";
+import { UbigeoSelectGroup } from "@/components/ui/UbigeoSelectGroup";
 import {
   updateCompanySettingsAction,
   uploadCompanyBrandAssetAction,
@@ -41,7 +44,18 @@ export function CompanySettingsForm({ initialData }: CompanySettingsFormProps) {
     initialData.nombreComercial,
   );
   const [rubro, setRubro] = useState(initialData.rubro);
-  const [ciudad, setCiudad] = useState(initialData.ciudad);
+  const initialUbigeo = parseUbigeoFromCiudad(initialData.ciudad);
+  const [departamento, setDepartamento] = useState(initialUbigeo.departamento);
+  const [provincia, setProvincia] = useState(initialUbigeo.provincia);
+  const [distrito, setDistrito] = useState(initialUbigeo.distrito);
+  const [ciudad, setCiudad] = useState(
+    initialData.ciudad ||
+      formatUbigeoCiudad(
+        initialUbigeo.departamento,
+        initialUbigeo.provincia,
+        initialUbigeo.distrito,
+      ),
+  );
   const [whatsappTelefono, setWhatsappTelefono] = useState(
     initialData.whatsappTelefono,
   );
@@ -197,6 +211,14 @@ export function CompanySettingsForm({ initialData }: CompanySettingsFormProps) {
       return;
     }
 
+    if (!distrito.trim()) {
+      setFieldErrors({
+        distrito: "Selecciona un distrito.",
+      });
+      setErrorMsg("Selecciona un distrito para guardar los cambios.");
+      return;
+    }
+
     startTransition(async () => {
       const res = await updateCompanySettingsAction({
         razonSocial,
@@ -205,6 +227,9 @@ export function CompanySettingsForm({ initialData }: CompanySettingsFormProps) {
         direccion,
         rubro,
         ciudad,
+        departamento,
+        provincia,
+        distrito,
         whatsappTelefono,
         encabezadoDocumento,
         piePaginaDocumento,
@@ -575,24 +600,30 @@ export function CompanySettingsForm({ initialData }: CompanySettingsFormProps) {
             />
           </div>
 
-          <div className="flex flex-col gap-1.5">
-            <label
-              htmlFor="emp-ciudad"
-              className="text-ink-muted text-[11px] font-extrabold tracking-wider uppercase"
-            >
-              CIUDAD
-            </label>
-            <input
-              id="emp-ciudad"
-              type="text"
+          <div className="sm:col-span-2">
+            <UbigeoSelectGroup
+              idPrefix="emp-ubigeo"
+              departamento={departamento}
+              provincia={provincia}
+              distrito={distrito}
+              distritoError={fieldErrors.distrito}
               disabled={!canEdit}
-              value={ciudad}
-              onChange={(e) => {
-                setCiudad(e.target.value);
+              labelClassName="text-ink-muted mb-1.5 block text-[11px] font-extrabold tracking-wider uppercase"
+              selectClassName="border-line bg-surface text-ink focus:border-primary h-10 w-full rounded-xl border px-3 text-sm font-medium transition-colors outline-none disabled:cursor-not-allowed disabled:opacity-60"
+              onChange={(next) => {
+                setDepartamento(next.departamento);
+                setProvincia(next.provincia);
+                setDistrito(next.distrito);
+                setCiudad(next.ciudad);
                 setSuccessMsg(null);
+                if (fieldErrors.distrito && next.distrito.trim()) {
+                  setFieldErrors((prev) => {
+                    const copy = { ...prev };
+                    delete copy.distrito;
+                    return copy;
+                  });
+                }
               }}
-              placeholder="Ej. Lima"
-              className="border-line bg-surface text-ink focus:border-primary h-10 rounded-xl border px-3.5 text-sm font-medium transition-colors outline-none disabled:cursor-not-allowed disabled:opacity-60"
             />
           </div>
 
@@ -912,7 +943,13 @@ export function CompanySettingsForm({ initialData }: CompanySettingsFormProps) {
         <button
           type="submit"
           data-testid="company-save-btn"
-          disabled={!canEdit || !isDirty || isPending || !rucValidation.valid}
+          disabled={
+            !canEdit ||
+            !isDirty ||
+            isPending ||
+            !rucValidation.valid ||
+            !distrito.trim()
+          }
           className="bg-primary text-on-primary hover:bg-primary-hover inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-xl px-5 text-xs font-extrabold shadow-xs transition-all disabled:cursor-not-allowed disabled:opacity-50"
         >
           {isPending ? (

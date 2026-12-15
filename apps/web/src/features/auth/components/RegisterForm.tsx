@@ -7,6 +7,11 @@ import { registerAction } from "@/features/auth/actions/auth.actions";
 import { useOAuthSignIn } from "@/features/auth/hooks/useOAuthSignIn";
 import type { AuthActionState } from "@/features/auth/types/auth.types";
 import { VittklyLogo } from "@/components/brand/VittklyLogo";
+import { UbigeoSelectGroup } from "@/components/ui/UbigeoSelectGroup";
+import {
+  DEFAULT_UBIGEO_DEPARTAMENTO,
+  DEFAULT_UBIGEO_PROVINCIA,
+} from "@vittkly/shared";
 import { PlanSelectorStep } from "@/features/tenants/components/PlanSelectorStep";
 import { OAuthProviderIcon } from "./OAuthProviderIcon";
 
@@ -31,7 +36,15 @@ const STEP1_FIELDS = [
   "password",
   "confirmPassword",
 ];
-const STEP2_FIELDS = ["companyName", "ruc", "rubro", "ciudad"];
+const STEP2_FIELDS = [
+  "companyName",
+  "ruc",
+  "rubro",
+  "ciudad",
+  "departamento",
+  "provincia",
+  "distrito",
+];
 
 const inputClass =
   "border-line bg-surface-sunken text-ink placeholder:text-ink-muted focus-visible:outline-primary focus-visible:border-primary min-h-[44px] w-full rounded-lg border px-3 text-base transition-all focus-visible:outline-2 disabled:opacity-50 aria-[invalid=true]:border-danger sm:min-h-[40px] sm:text-[0.86rem]";
@@ -92,7 +105,9 @@ export function RegisterForm() {
   const [companyName, setCompanyName] = useState("");
   const [ruc, setRuc] = useState("");
   const [rubro, setRubro] = useState("");
-  const [ciudad, setCiudad] = useState("Lima, Perú");
+  const [departamento, setDepartamento] = useState(DEFAULT_UBIGEO_DEPARTAMENTO);
+  const [provincia, setProvincia] = useState(DEFAULT_UBIGEO_PROVINCIA);
+  const [distrito, setDistrito] = useState("");
 
   if (state !== seenState) {
     setSeenState(state);
@@ -154,6 +169,9 @@ export function RegisterForm() {
       if (ruc.trim() && !/^\d{11}$/.test(ruc.trim())) {
         errs.ruc = "El RUC debe tener 11 dígitos numéricos.";
       }
+      if (!distrito.trim()) {
+        errs.distrito = "Selecciona un distrito";
+      }
       setLocalError(errs);
       if (Object.keys(errs).length === 0) setStep(3);
     }
@@ -164,7 +182,7 @@ export function RegisterForm() {
       data-register-step={step}
       className={
         step === 3
-          ? "flex w-full items-center justify-center py-4"
+          ? "flex w-full items-center justify-center py-4 lg:-mx-3 lg:w-[calc(100%+1.5rem)]"
           : "flex w-full items-center justify-center transition-transform lg:origin-center lg:scale-[0.88] xl:scale-[0.93]"
       }
     >
@@ -572,26 +590,39 @@ export function RegisterForm() {
             </div>
 
             <div>
-              <label htmlFor="ciudad" className={labelClass}>
-                CIUDAD
-              </label>
-              <input
-                id="ciudad"
-                name="ciudad"
-                type="text"
-                maxLength={50}
-                placeholder="Ej. Lima, Perú"
-                value={ciudad}
-                onChange={(e) => setCiudad(e.target.value)}
+              <UbigeoSelectGroup
+                idPrefix="register-ubigeo"
+                departamento={departamento}
+                provincia={provincia}
+                distrito={distrito}
+                distritoError={fe("distrito")}
                 disabled={isPending}
-                className={inputClass}
+                includeHiddenCiudadInput
+                compact
+                labelClassName={labelClass}
+                selectClassName={inputClass}
+                errorClassName={errClass}
+                onChange={(next) => {
+                  setDepartamento(next.departamento);
+                  setProvincia(next.provincia);
+                  setDistrito(next.distrito);
+                  if (localError.distrito && next.distrito.trim()) {
+                    setLocalError((prev) => {
+                      const copy = { ...prev };
+                      delete copy.distrito;
+                      return copy;
+                    });
+                  }
+                }}
               />
             </div>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <button
                 type="submit"
-                disabled={isPending || companyName.trim().length < 2}
+                disabled={
+                  isPending || companyName.trim().length < 2 || !distrito.trim()
+                }
                 className="bg-primary text-on-primary hover:bg-primary-hover focus-visible:outline-focus min-h-[44px] cursor-pointer rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-2 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-[40px]"
               >
                 Continuar: elegir plan

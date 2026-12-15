@@ -314,6 +314,9 @@ export async function createAdditionalCompany(params: {
   nombreEmpresa: string;
   rubro?: string | null;
   ciudad?: string | null;
+  departamento?: string | null;
+  provincia?: string | null;
+  distrito?: string | null;
   ruc?: string | null;
   modo: "sumar_cuenta" | "plan_propio";
   planCodigo: string;
@@ -326,6 +329,9 @@ export async function createAdditionalCompany(params: {
     p_plan_codigo: params.planCodigo,
     p_rubro: params.rubro ?? undefined,
     p_ciudad: params.ciudad ?? undefined,
+    p_departamento: params.departamento ?? undefined,
+    p_provincia: params.provincia ?? undefined,
+    p_distrito: params.distrito ?? undefined,
     p_modo: params.modo,
     p_periodo: params.periodo,
   });

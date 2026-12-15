@@ -128,6 +128,9 @@ export function AccesosEmpresaView({ data }: AccesosEmpresaViewProps) {
     ruc: "",
     rubro: "",
     ciudad: "",
+    departamento: "Lima",
+    provincia: "Lima",
+    distrito: "",
   });
   const [step1Expanded, setStep1Expanded] = useState(false);
   const [planStepOpen, setPlanStepOpen] = useState(false);
@@ -323,6 +326,9 @@ export function AccesosEmpresaView({ data }: AccesosEmpresaViewProps) {
             nombreEmpresa: companyDraft.nombreEmpresa,
             rubro: companyDraft.rubro || null,
             ciudad: companyDraft.ciudad || null,
+            departamento: companyDraft.departamento,
+            provincia: companyDraft.provincia,
+            distrito: companyDraft.distrito,
             ruc: companyDraft.ruc || null,
             modo: payload.modo,
             planCodigo: payload.planCodigo,

@@ -39,7 +39,7 @@ const BASE_COMPANY_DATA: CompanySettingsBundle = {
   ruc: "20609000008",
   direccion: "Av. Javier Prado Este 4200, Surco, Lima",
   rubro: "Saneamiento ambiental y limpieza industrial",
-  ciudad: "Lima",
+  ciudad: "Lima, Lima, Santiago de Surco",
   whatsappTelefono: "+51 987 654 321",
   encabezadoDocumento: "Vitta Kleanly",
   piePaginaDocumento: "Gracias por confiar en nosotros • Garantía 30 días",

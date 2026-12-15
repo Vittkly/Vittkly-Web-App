@@ -55,7 +55,10 @@ const createCompanySchema = z.object({
     .min(2, "Ingresa el nombre comercial de la empresa.")
     .max(120, "Máximo 120 caracteres."),
   rubro: z.string().trim().max(80).nullable().optional(),
-  ciudad: z.string().trim().max(80).nullable().optional(),
+  ciudad: z.string().trim().max(120).nullable().optional(),
+  departamento: z.string().trim().min(1, "Selecciona un departamento.").max(60),
+  provincia: z.string().trim().min(1, "Selecciona una provincia.").max(60),
+  distrito: z.string().trim().min(1, "Selecciona un distrito.").max(60),
   ruc: z.string().trim().max(20).nullable().optional(),
   modo: z.enum(["sumar_cuenta", "plan_propio"]),
   planCodigo: z.enum(["inicia", "crece", "empresa"]).default("crece"),

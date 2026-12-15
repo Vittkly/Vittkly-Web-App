@@ -812,6 +812,12 @@ describe("OAuth Onboarding, Reclamación OTP, Activación y Limpieza Segura", ()
       fireEvent.change(screen.getByLabelText("NOMBRE DE LA EMPRESA"), {
         target: { value: "Vitta Servicios SAC" },
       });
+      expect(
+        screen.getByRole("button", { name: /Continuar: elegir plan/i }),
+      ).toBeDisabled();
+      fireEvent.change(screen.getByLabelText("DISTRITO"), {
+        target: { value: "Miraflores" },
+      });
       fireEvent.click(
         screen.getByRole("button", { name: /Continuar: elegir plan/i }),
       );
