@@ -237,8 +237,8 @@ export function PlanSelectorStep({
         </>
       ) : mode === "new_registration" ? (
         <div className="border-primary/30 bg-primary/10 text-ink mb-5 rounded-lg border px-3.5 py-2.5 text-xs font-medium">
-          30 días gratis con todos los módulos abiertos y sin tarjeta, hasta el{" "}
-          <span className="font-mono font-semibold tabular-nums">
+          30 días gratis con todos los módulos abiertos y sin tarjeta, hasta el
+          <span className="ml-1.5 font-mono font-semibold tabular-nums">
             {getTrialEndDateFormatted()}
           </span>
           .
