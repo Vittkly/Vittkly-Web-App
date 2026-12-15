@@ -1,6 +1,6 @@
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const mockUsePathname = vi.fn(() => "/dashboard/trabajos");
 
@@ -25,8 +25,13 @@ vi.mock("@/features/dashboard/actions/menu-preferences.actions", () => ({
     )(input),
 }));
 
+const mockSelectOrganizationAction = vi.fn((_formData: FormData) =>
+  Promise.resolve(),
+);
+
 vi.mock("@/features/tenants/actions/tenants.actions", () => ({
-  selectOrganizationAction: vi.fn(),
+  selectOrganizationAction: (formData: FormData) =>
+    mockSelectOrganizationAction(formData),
 }));
 
 import { DashboardSidebar } from "../components/DashboardSidebar";
@@ -460,5 +465,71 @@ describe("DashboardSidebar", () => {
     fireEvent.change(searchInput, { target: { value: "Empresa 5" } });
     expect(screen.getByText("Empresa 5")).toBeInTheDocument();
     expect(screen.queryByText("Empresa 2")).not.toBeInTheDocument();
+  });
+
+  it("cambia de empresa al hacer clic en otra organización del selector, muestra 'Cargando tus empresas...' mientras carga y no dispara acción si ya es la activa", async () => {
+    let resolveSwitch!: () => void;
+    mockSelectOrganizationAction.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveSwitch = resolve;
+        }),
+    );
+
+    render(
+      <DashboardSidebar
+        allowedModules={["dashboard", "clientes"]}
+        activeOrganizationId="org-1"
+        organizations={[
+          {
+            id: "org-1",
+            name: "Prueba SAC",
+            roleName: "Administrador",
+            isOwner: true,
+          },
+          {
+            id: "org-2",
+            name: "Tienda SAC",
+            roleName: "Administrador",
+            isOwner: true,
+          },
+        ]}
+      />,
+    );
+
+    const trigger = screen.getByRole("button", { name: "Cambiar de empresa" });
+
+    // Clic en la empresa ya activa solo cierra el menú
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole("button", { name: /Prueba SAC/i }));
+    expect(mockSelectOrganizationAction).not.toHaveBeenCalled();
+
+    // Clic en otra empresa invoca selectOrganizationAction y muestra pantalla de carga
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole("button", { name: /Tienda SAC/i }));
+
+    await waitFor(() => {
+      expect(mockSelectOrganizationAction).toHaveBeenCalledTimes(1);
+    });
+    expect(
+      await screen.findByText("Cargando tus empresas..."),
+    ).toBeInTheDocument();
+
+    const sentFormData = mockSelectOrganizationAction.mock
+      .calls[0]?.[0] as FormData;
+    expect(sentFormData).toBeInstanceOf(FormData);
+    expect(sentFormData.get("organizationId")).toBe("org-2");
+
+    resolveSwitch();
+    await waitFor(() => {
+      expect(
+        screen.queryByText("Cargando tus empresas..."),
+      ).not.toBeInTheDocument();
+    });
+
+    // Clic en "Accesos a empresa" también muestra la pantalla de carga
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole("link", { name: /Accesos a empresa/i }));
+    expect(screen.getByText("Cargando tus empresas...")).toBeInTheDocument();
   });
 });

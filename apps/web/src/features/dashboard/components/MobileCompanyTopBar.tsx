@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { ArrowRightLeft, Check, ChevronsUpDown } from "lucide-react";
 import { CompanyAvatar } from "@/components/brand/CompanyAvatar";
 import { selectOrganizationAction } from "@/features/tenants/actions/tenants.actions";
+import { CompanySwitchOverlay } from "@/features/tenants/components/CompanySwitchOverlay";
 import type { UserOrganization } from "@/features/tenants/types/tenants.types";
 
 export interface MobileCompanyTopBarProps {
@@ -29,8 +30,20 @@ export function MobileCompanyTopBar({
   brandColor = null,
 }: MobileCompanyTopBarProps) {
   const [open, setOpen] = useState(false);
+  const [isSwitchingOrg, startOrgSwitch] = useTransition();
+  const [isNavigatingToAccesos, setIsNavigatingToAccesos] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+
+  const handleSelectOrganization = (orgId: string) => {
+    setOpen(false);
+    if (orgId === activeOrganizationId || isSwitchingOrg) return;
+    const formData = new FormData();
+    formData.set("organizationId", orgId);
+    startOrgSwitch(async () => {
+      await selectOrganizationAction(formData);
+    });
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -123,46 +136,41 @@ export function MobileCompanyTopBar({
                 {organizations.map((org) => {
                   const isCurrentOrg = org.id === activeOrganizationId;
                   return (
-                    <form key={org.id} action={selectOrganizationAction}>
-                      <input
-                        type="hidden"
-                        name="organizationId"
-                        value={org.id}
-                      />
-                      <button
-                        type="submit"
-                        onClick={() => setOpen(false)}
-                        className={`flex min-h-[44px] w-full cursor-pointer items-center justify-between gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors ${
-                          isCurrentOrg
-                            ? "bg-primary-soft/60 text-ink font-semibold"
-                            : "text-ink hover:bg-surface-sunken"
-                        }`}
-                      >
-                        <span className="flex min-w-0 flex-1 items-center gap-2.5">
-                          <CompanyAvatar
-                            name={org.name}
-                            menuIconUrl={org.menuIconUrl}
-                            logoUrl={org.logoUrl}
-                            brandColor={org.brandColor}
-                            size="sm"
-                            shape="circle"
-                          />
-                          <span className="min-w-0 flex-1 leading-tight">
-                            <span className="block truncate text-xs font-bold">
-                              {org.name}
-                            </span>
-                            {org.roleName && (
-                              <span className="text-ink-muted block truncate text-[11px] font-medium">
-                                {org.roleName}
-                              </span>
-                            )}
+                    <button
+                      key={org.id}
+                      type="button"
+                      disabled={isSwitchingOrg}
+                      onClick={() => handleSelectOrganization(org.id)}
+                      className={`flex min-h-[44px] w-full cursor-pointer items-center justify-between gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors disabled:opacity-60 ${
+                        isCurrentOrg
+                          ? "bg-primary-soft/60 text-ink font-semibold"
+                          : "text-ink hover:bg-surface-sunken"
+                      }`}
+                    >
+                      <span className="flex min-w-0 flex-1 items-center gap-2.5">
+                        <CompanyAvatar
+                          name={org.name}
+                          menuIconUrl={org.menuIconUrl}
+                          logoUrl={org.logoUrl}
+                          brandColor={org.brandColor}
+                          size="sm"
+                          shape="circle"
+                        />
+                        <span className="min-w-0 flex-1 leading-tight">
+                          <span className="block truncate text-xs font-bold">
+                            {org.name}
                           </span>
+                          {org.roleName && (
+                            <span className="text-ink-muted block truncate text-[11px] font-medium">
+                              {org.roleName}
+                            </span>
+                          )}
                         </span>
-                        {isCurrentOrg && (
-                          <Check className="text-primary h-4 w-4 shrink-0" />
-                        )}
-                      </button>
-                    </form>
+                      </span>
+                      {isCurrentOrg && (
+                        <Check className="text-primary h-4 w-4 shrink-0" />
+                      )}
+                    </button>
                   );
                 })}
               </div>
@@ -172,7 +180,10 @@ export function MobileCompanyTopBar({
 
             <Link
               href="/accesos?stay=1"
-              onClick={() => setOpen(false)}
+              onClick={() => {
+                setOpen(false);
+                setIsNavigatingToAccesos(true);
+              }}
               className="text-ink hover:bg-surface-sunken flex min-h-[44px] items-center justify-between gap-2.5 rounded-xl px-2.5 py-2 transition-colors"
             >
               <span className="flex min-w-0 items-center gap-2.5">
@@ -195,6 +206,7 @@ export function MobileCompanyTopBar({
           </div>
         )}
       </div>
+      <CompanySwitchOverlay visible={isSwitchingOrg || isNavigatingToAccesos} />
     </div>
   );
 }
