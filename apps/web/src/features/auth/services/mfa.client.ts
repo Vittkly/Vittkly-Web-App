@@ -126,36 +126,36 @@ export async function closeSpecificSession(
   return { error: error ? error.message : null };
 }
 
-export interface Team2FAReminderInfo {
-  enviado_en: string | null;
-  emisor_nombre: string | null;
-  es_emisor: boolean;
+export interface Company2FAPolicyInfo {
+  exigir_2fa: boolean;
   usuario_tiene_2fa: boolean;
+  session_id: string;
 }
 
-export async function sendTeam2FAReminder(
+export async function setCompanyRequire2FA(
   empresaId: string,
-): Promise<{ sentAt: string | null; error: string | null }> {
+  require2fa: boolean,
+): Promise<{ enabled: boolean; error: string | null }> {
   const supabase = createClient();
   const { data, error } = await supabase.rpc(
-    "enviar_recordatorio_2fa_empresa" as never,
-    { p_empresa_id: empresaId } as never,
+    "configurar_exigencia_2fa_empresa" as never,
+    { p_empresa_id: empresaId, p_exigir: require2fa } as never,
   );
   return {
-    sentAt: typeof data === "string" ? data : null,
+    enabled: Boolean(data),
     error: error ? error.message : null,
   };
 }
 
-export async function getTeam2FAReminder(
+export async function getCompanyRequire2FA(
   empresaId: string,
-): Promise<Team2FAReminderInfo | null> {
+): Promise<Company2FAPolicyInfo | null> {
   const supabase = createClient();
   const { data, error } = await supabase.rpc(
-    "obtener_recordatorio_2fa_empresa" as never,
+    "obtener_exigencia_2fa_empresa" as never,
     { p_empresa_id: empresaId } as never,
   );
   if (error || !data) return null;
-  const rows = data as Team2FAReminderInfo[];
+  const rows = data as Company2FAPolicyInfo[];
   return rows[0] ?? null;
 }
