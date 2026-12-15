@@ -7,6 +7,7 @@ import React, {
   useRef,
   useState,
   useSyncExternalStore,
+  useTransition,
 } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -39,6 +40,7 @@ import { CompanyAvatar } from "@/components/brand/CompanyAvatar";
 import { VittklyLogo } from "@/components/brand/VittklyLogo";
 import { logoutAction } from "@/features/auth/actions/auth.actions";
 import { selectOrganizationAction } from "@/features/tenants/actions/tenants.actions";
+import { CompanySwitchOverlay } from "@/features/tenants/components/CompanySwitchOverlay";
 import type { UserOrganization } from "@/features/tenants/types/tenants.types";
 import { saveMenuPreferencesAction } from "../actions/menu-preferences.actions";
 import type {
@@ -310,6 +312,19 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
     },
     [queueSavePreferences],
   );
+
+  const [isSwitchingOrg, startOrgSwitch] = useTransition();
+  const [isNavigatingToAccesos, setIsNavigatingToAccesos] = useState(false);
+
+  const handleSelectOrganization = (orgId: string) => {
+    setShowOrgMenu(false);
+    if (orgId === activeOrganizationId || isSwitchingOrg) return;
+    const formData = new FormData();
+    formData.set("organizationId", orgId);
+    startOrgSwitch(async () => {
+      await selectOrganizationAction(formData);
+    });
+  };
 
   const handleToggleCollapse = () => {
     const nextCollapsed = !isCollapsed;
@@ -606,46 +621,41 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
                     {filteredOrganizations.map((org) => {
                       const isCurrentOrg = org.id === activeOrganizationId;
                       return (
-                        <form key={org.id} action={selectOrganizationAction}>
-                          <input
-                            type="hidden"
-                            name="organizationId"
-                            value={org.id}
-                          />
-                          <button
-                            type="submit"
-                            onClick={() => setShowOrgMenu(false)}
-                            className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors ${
-                              isCurrentOrg
-                                ? "bg-primary-soft/60 text-ink font-semibold"
-                                : "text-ink hover:bg-surface-sunken"
-                            }`}
-                          >
-                            <span className="flex min-w-0 items-center gap-2">
-                              <CompanyAvatar
-                                name={org.name}
-                                menuIconUrl={org.menuIconUrl}
-                                logoUrl={org.logoUrl}
-                                brandColor={org.brandColor}
-                                size="xs"
-                                shape="circle"
-                              />
-                              <span className="min-w-0 flex-1 leading-tight">
-                                <span className="block truncate font-semibold">
-                                  {org.name}
-                                </span>
-                                {org.roleName && (
-                                  <span className="text-ink-muted block truncate text-[11px] font-normal">
-                                    {org.roleName}
-                                  </span>
-                                )}
+                        <button
+                          key={org.id}
+                          type="button"
+                          disabled={isSwitchingOrg}
+                          onClick={() => handleSelectOrganization(org.id)}
+                          className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors disabled:opacity-60 ${
+                            isCurrentOrg
+                              ? "bg-primary-soft/60 text-ink font-semibold"
+                              : "text-ink hover:bg-surface-sunken"
+                          }`}
+                        >
+                          <span className="flex min-w-0 items-center gap-2">
+                            <CompanyAvatar
+                              name={org.name}
+                              menuIconUrl={org.menuIconUrl}
+                              logoUrl={org.logoUrl}
+                              brandColor={org.brandColor}
+                              size="xs"
+                              shape="circle"
+                            />
+                            <span className="min-w-0 flex-1 leading-tight">
+                              <span className="block truncate font-semibold">
+                                {org.name}
                               </span>
+                              {org.roleName && (
+                                <span className="text-ink-muted block truncate text-[11px] font-normal">
+                                  {org.roleName}
+                                </span>
+                              )}
                             </span>
-                            {isCurrentOrg && (
-                              <Check className="text-primary h-3.5 w-3.5 shrink-0" />
-                            )}
-                          </button>
-                        </form>
+                          </span>
+                          {isCurrentOrg && (
+                            <Check className="text-primary h-3.5 w-3.5 shrink-0" />
+                          )}
+                        </button>
                       );
                     })}
                   </div>
@@ -676,7 +686,10 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
 
                 <Link
                   href="/accesos?stay=1"
-                  onClick={() => setShowOrgMenu(false)}
+                  onClick={() => {
+                    setShowOrgMenu(false);
+                    setIsNavigatingToAccesos(true);
+                  }}
                   className="text-ink hover:bg-surface-sunken flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold transition-colors"
                 >
                   <span className="flex min-w-0 items-center gap-2">
@@ -1237,7 +1250,10 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
                   <Link
                     key={org.id}
                     href="/accesos?stay=1"
-                    onClick={() => setShowGrupoModal(false)}
+                    onClick={() => {
+                      setShowGrupoModal(false);
+                      setIsNavigatingToAccesos(true);
+                    }}
                     className={`flex items-center justify-between rounded-xl border p-3 transition-colors ${
                       isAct
                         ? "border-primary bg-primary-soft/50 text-ink"
@@ -1284,6 +1300,8 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
           </div>
         </div>
       )}
+
+      <CompanySwitchOverlay visible={isSwitchingOrg || isNavigatingToAccesos} />
     </>
   );
 }

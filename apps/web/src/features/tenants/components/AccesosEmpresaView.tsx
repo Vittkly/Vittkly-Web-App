@@ -31,6 +31,7 @@ import type {
   MisAccesosEmpresa,
   MisAccesosInvitacion,
 } from "../types/tenants.types";
+import { CompanySwitchOverlay } from "./CompanySwitchOverlay";
 import { CreateCompanyFlow, type NuevaEmpresaDraft } from "./CreateCompanyFlow";
 import {
   PlanSelectorStep,
@@ -861,6 +862,8 @@ export function AccesosEmpresaView({ data }: AccesosEmpresaViewProps) {
           </form>
         </div>
       )}
+
+      <CompanySwitchOverlay visible={enteringId !== null} />
     </div>
   );
 }
