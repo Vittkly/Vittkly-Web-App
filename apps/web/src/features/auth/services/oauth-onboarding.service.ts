@@ -138,13 +138,20 @@ export function extractPrefilledNames(
   const rowLast = usuarioRow?.apellidos?.trim() || "";
   const rowFull = usuarioRow?.nombre?.trim() || "";
 
-  let firstName = rowFirst || metaGiven;
-  let lastName = rowLast || metaFamily;
+  let firstName = rowFirst && rowLast ? rowFirst : "";
+  let lastName = rowFirst && rowLast ? rowLast : "";
 
   if (!firstName || !lastName) {
-    const split = splitNameParts(rowFull || metaFull);
-    if (!firstName) firstName = split.firstName;
-    if (!lastName) lastName = split.lastName;
+    const rawFull = (rowFull || metaFull || rowFirst).trim();
+    const words = rawFull.split(/\s+/).filter(Boolean);
+    if (words.length >= 2) {
+      const mid = Math.ceil(words.length / 2);
+      firstName = words.slice(0, mid).join(" ");
+      lastName = words.slice(mid).join(" ");
+    } else {
+      firstName = metaGiven || rawFull;
+      lastName = metaFamily;
+    }
   }
 
   const fullName =
