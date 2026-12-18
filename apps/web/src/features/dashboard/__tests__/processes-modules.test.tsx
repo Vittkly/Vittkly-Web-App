@@ -55,7 +55,10 @@ describe("Procesos vs. Módulos (Sidebar, Plan Gating y Caso Borde 0 módulos)",
     expect(screen.queryByText("Equipo")).not.toBeInTheDocument();
     expect(screen.queryByText("Crecimiento")).not.toBeInTheDocument();
     expect(screen.queryByText("Reportes")).not.toBeInTheDocument();
-    expect(screen.queryByText("Configuraciones")).not.toBeInTheDocument();
+    // Otros roles sin acceso completo a Configuración solo acceden a Seguridad
+    expect(
+      screen.getByRole("link", { name: "Configuraciones" }),
+    ).toHaveAttribute("href", "/dashboard/configuraciones/seguridad");
     expect(screen.queryByText("Ocurrencias")).not.toBeInTheDocument();
 
     // Ventas se auto-abre porque pathname es /dashboard/clientes; Finanzas inicia plegado y se expande al hacer clic

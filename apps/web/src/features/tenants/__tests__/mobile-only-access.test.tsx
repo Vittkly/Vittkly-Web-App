@@ -218,7 +218,7 @@ describe("Acceso exclusivo desde la app móvil (MobileOnlyAccessModal + Accesos 
       screen.queryByRole("button", { name: /Soy técnico/i }),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: /Tengo una invitación/i }),
-    ).toBeInTheDocument();
+      screen.queryByRole("link", { name: /Tengo una invitación/i }),
+    ).not.toBeInTheDocument();
   });
 });
