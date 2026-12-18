@@ -237,8 +237,8 @@ export function PlanSelectorStep({
         </>
       ) : mode === "new_registration" ? (
         <div className="border-primary/30 bg-primary/10 text-ink mb-5 rounded-lg border px-3.5 py-2.5 text-xs font-medium">
-          30 días gratis con todos los módulos abiertos y sin tarjeta, hasta el{" "}
-          <span className="font-mono font-semibold tabular-nums">
+          30 días gratis con todos los módulos abiertos y sin tarjeta, hasta el
+          <span className="ml-1.5 font-mono font-semibold tabular-nums">
             {getTrialEndDateFormatted()}
           </span>
           .
@@ -277,7 +277,7 @@ export function PlanSelectorStep({
       </div>
 
       {/* D. Grilla de 3 Tarjetas de Planes */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
         {PLANS.map((plan) => {
           const isSelected = selectedOption === plan.codigo;
           const amount =
@@ -289,14 +289,14 @@ export function PlanSelectorStep({
               key={plan.codigo}
               type="button"
               onClick={() => setSelectedOption(plan.codigo)}
-              className={`bg-surface-raised relative flex cursor-pointer flex-col justify-between rounded-xl border p-5 text-left transition-all ${
+              className={`bg-surface-raised relative flex cursor-pointer flex-col justify-between rounded-xl border px-4 py-5 text-left transition-all ${
                 isSelected
                   ? "border-primary bg-primary/5 ring-primary ring-1"
                   : "border-line hover:border-primary/40"
               }`}
             >
               {plan.recomendado && (
-                <span className="bg-primary text-on-primary absolute -top-2.5 right-4 rounded-full px-2.5 py-0.5 text-[11px] font-semibold">
+                <span className="bg-primary text-on-primary absolute -top-2.5 right-3 rounded-full px-2.5 py-0.5 text-[11px] font-semibold">
                   Recomendado
                 </span>
               )}
@@ -307,9 +307,9 @@ export function PlanSelectorStep({
                   {plan.bajada}
                 </p>
 
-                <p className="text-ink mt-4 font-mono text-2xl font-bold tabular-nums">
-                  {formatPEN(amount)}{" "}
-                  <span className="text-ink-muted font-sans text-xs font-normal">
+                <p className="text-ink mt-4 flex items-baseline gap-1 font-mono text-[1.3rem] font-bold whitespace-nowrap tabular-nums">
+                  <span>{formatPEN(amount)}</span>
+                  <span className="text-ink-muted shrink-0 font-sans text-xs font-normal">
                     {periodSuffix}
                   </span>
                 </p>

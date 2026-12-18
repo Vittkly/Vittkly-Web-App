@@ -171,7 +171,7 @@ describe("respondInvitationAction, tenants.service y AccesosPage (?stay=1)", () 
     expect(mockRevalidatePath).not.toHaveBeenCalled();
   });
 
-  it("respondInvitationAction al aceptar solo app devuelve mensaje informativo móvil", async () => {
+  it("respondInvitationAction al aceptar con acceso_web=false también devuelve mensaje de éxito limpio (100% Web)", async () => {
     mockRpc.mockResolvedValue({
       data: {
         aceptada: true,
@@ -189,7 +189,7 @@ describe("respondInvitationAction, tenants.service y AccesosPage (?stay=1)", () 
     expect(res).toEqual({
       ok: true,
       message:
-        "Invitación aceptada. Tu acceso en Vitta Norte es exclusivo desde la app móvil.",
+        "Invitación aceptada correctamente. Ya puedes entrar a Vitta Norte.",
       data: {
         accepted: true,
         accesoWeb: false,
@@ -331,5 +331,71 @@ describe("respondInvitationAction, tenants.service y AccesosPage (?stay=1)", () 
 
     await expect(AccesosPage({})).rejects.toThrow("NEXT_REDIRECT");
     expect(mockRedirect).toHaveBeenCalledWith("/completar-datos");
+  });
+
+  it("AccesosPage con >1 empresas y ultima_empresa_id válida redirige a /accesos/auto salvo cuando stay=1", async () => {
+    const EMP_ID_2 = "44444444-4444-4444-8444-444444444444";
+    mockMembresiasSelect.mockResolvedValue({
+      data: [
+        {
+          es_propietario: false,
+          acceso_web: false,
+          empresas: {
+            id: EMP_ID,
+            razon_social: "Vitta Norte SAC",
+            nombre_comercial: "Vitta Norte",
+            activa: true,
+            eliminado_en: null,
+          },
+          perfiles: { nombre: "Técnico" },
+        },
+        {
+          es_propietario: true,
+          acceso_web: true,
+          empresas: {
+            id: EMP_ID_2,
+            razon_social: "Kleanly Sur SAC",
+            nombre_comercial: "Kleanly Sur",
+            activa: true,
+            eliminado_en: null,
+          },
+          perfiles: { nombre: "Propietario" },
+        },
+      ],
+      error: null,
+    });
+    mockUsuarioMaybeSingle.mockResolvedValue({
+      data: {
+        id: "user-1",
+        ultima_empresa_id: EMP_ID,
+        tipo_documento: "DNI",
+        numero_documento: "71234567",
+      },
+    });
+    mockRpc.mockResolvedValue({
+      data: {
+        usuario: {
+          id: "user-1",
+          nombre: "Andrea",
+          correo: "andrea@vittkly.com",
+          ultima_empresa_id: EMP_ID,
+          prueba_usada_en: null,
+        },
+        cuenta_actual: null,
+        empresas_propias: [],
+        empresas_miembro: [],
+        invitaciones: [],
+      },
+      error: null,
+    });
+
+    const stayedNode = await AccesosPage({
+      searchParams: Promise.resolve({ stay: "1" }),
+    });
+    expect(stayedNode).toBeTruthy();
+    expect(mockRedirect).not.toHaveBeenCalledWith("/accesos/auto");
+
+    await expect(AccesosPage({})).rejects.toThrow("NEXT_REDIRECT");
+    expect(mockRedirect).toHaveBeenCalledWith("/accesos/auto");
   });
 });

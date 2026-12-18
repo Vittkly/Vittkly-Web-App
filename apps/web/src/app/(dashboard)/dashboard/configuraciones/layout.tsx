@@ -1,6 +1,5 @@
 import React from "react";
 import { redirect } from "next/navigation";
-import { getFirstAllowedDashboardPath } from "@vittkly/shared";
 import { resolveActiveOrganization } from "@/features/tenants/services/tenants.service";
 import { getDashboardContext } from "@/features/dashboard/services/modules.service";
 import { DashboardHeader } from "@/features/dashboard/components/DashboardHeader";
@@ -17,14 +16,6 @@ export default async function SettingsLayout({
 
   const context = await getDashboardContext(active.id);
   if (!context) redirect("/login");
-
-  // Blindaje estricto: Configuraciones es exclusivo para propietario o administrador
-  if (!context.canAccessConfig) {
-    const firstAllowed =
-      getFirstAllowedDashboardPath(context.allowedModules, false) ??
-      "/dashboard";
-    redirect(firstAllowed);
-  }
 
   return (
     <div className="flex min-h-full flex-1 flex-col transition-colors">
@@ -46,7 +37,7 @@ export default async function SettingsLayout({
           - En móvil (< lg): Barra horizontal deslizable sin scrollbar visible.
       */}
       <div className="flex flex-1 flex-col lg:flex-row">
-        <SettingsSecondaryNav />
+        <SettingsSecondaryNav canAccessConfig={context.canAccessConfig} />
         <div className="bg-surface flex min-w-0 flex-1 flex-col overflow-y-auto">
           {children}
         </div>

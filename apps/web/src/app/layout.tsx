@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Manrope, JetBrains_Mono } from "next/font/google";
 import { ThemeProvider } from "@/components/providers/ThemeProvider";
 import "./globals.css";
@@ -17,10 +17,26 @@ const jetbrainsMono = JetBrains_Mono({
   display: "swap",
 });
 
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f3f8fa" },
+    { media: "(prefers-color-scheme: dark)", color: "#0a1c27" },
+  ],
+};
+
 export const metadata: Metadata = {
   title: "Vittkly · Plataforma All-in-One para Empresas de Servicios",
   description:
     "Gestión integral de operaciones de campo, cuadrillas, CRM, cotizaciones, agenda y facturación para empresas de servicios en Perú.",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    title: "Vittkly",
+    statusBarStyle: "default",
+  },
   icons: {
     icon: "/favicon-32px.png",
     apple: "/brand/app-icon-1024px.png",

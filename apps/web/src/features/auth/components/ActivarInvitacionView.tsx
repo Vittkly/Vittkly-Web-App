@@ -322,12 +322,6 @@ export function ActivarInvitacionView({
   if (tipo === "oauth_nueva_cuenta") {
     const activeInvId = invitacionId || invitation.id;
     const busy = isPending || isCanceling;
-    const accessScopeLabel =
-      invitation.accesoWeb && invitation.accesoApp
-        ? "Web y app"
-        : invitation.accesoApp
-          ? "Solo app"
-          : "Solo web";
 
     const handleCompleteOAuthActivation = (e: React.FormEvent) => {
       e.preventDefault();
@@ -433,9 +427,6 @@ export function ActivarInvitacionView({
                   : invitation.perfilNombre}
               </p>
             </div>
-            <span className="bg-primary-soft border-primary/20 text-primary-ink shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold">
-              {accessScopeLabel}
-            </span>
           </div>
 
           <div className="space-y-1">

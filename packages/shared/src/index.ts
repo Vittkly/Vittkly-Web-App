@@ -5,6 +5,7 @@ export * from './tenants/organization.schema';
 export * from './settings/member-identity.schema';
 export * from './settings/company-settings.schema';
 export * from './dashboard/modules-manifest';
+export * from './ubigeo/peru-ubigeo';
 
 /**
  * Esquemas de validación Zod compartidos entre Central Web y App Móvil.

@@ -638,7 +638,7 @@ export async function confirmarReclamoInvitacionOtpAction(params: {
     excludeInvitationId: invRow.id,
   });
 
-  const canEnterDashboard = Boolean(invRow.acceso_web) && remaining === 0;
+  const canEnterDashboard = remaining === 0;
   if (canEnterDashboard) {
     await setActiveOrganizationCookies(invRow.empresa_id);
   } else {

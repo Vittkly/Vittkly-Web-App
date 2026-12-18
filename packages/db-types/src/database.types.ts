@@ -100,6 +100,63 @@ export type Database = {
         };
         Relationships: [];
       };
+      bloqueos_modulo: {
+        Row: {
+          creado_en: string;
+          empresa_id: string;
+          id: string;
+          modulo_codigo: string;
+          perfil_id: string | null;
+          usuario_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          creado_en?: string;
+          empresa_id: string;
+          id?: string;
+          modulo_codigo: string;
+          perfil_id?: string | null;
+          usuario_id: string;
+        };
+        Update: {
+          creado_en?: string;
+          empresa_id?: string;
+          id?: string;
+          modulo_codigo?: string;
+          perfil_id?: string | null;
+          usuario_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'bloqueos_modulo_empresa_id_fkey';
+            columns: ['empresa_id'];
+            isOneToOne: false;
+            referencedRelation: 'empresas';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'bloqueos_modulo_modulo_codigo_fkey';
+            columns: ['modulo_codigo'];
+            isOneToOne: false;
+            referencedRelation: 'modulos';
+            referencedColumns: ['codigo'];
+          },
+          {
+            foreignKeyName: 'bloqueos_modulo_perfil_id_fkey';
+            columns: ['perfil_id'];
+            isOneToOne: false;
+            referencedRelation: 'perfiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'bloqueos_modulo_usuario_id_fkey';
+            columns: ['usuario_id'];
+            isOneToOne: false;
+            referencedRelation: 'usuarios';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       casos_soporte: {
         Row: {
           actualizado_en: string;
@@ -1177,6 +1234,36 @@ export type Database = {
           },
         ];
       };
+      preferencias_usuario: {
+        Row: {
+          actualizado_en: string;
+          grupos_abiertos: NonNullable<Json>;
+          menu_contraido: boolean;
+          usuario_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          actualizado_en?: string;
+          grupos_abiertos?: NonNullable<Json>;
+          menu_contraido?: boolean;
+          usuario_id: string;
+        };
+        Update: {
+          actualizado_en?: string;
+          grupos_abiertos?: NonNullable<Json>;
+          menu_contraido?: boolean;
+          usuario_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'preferencias_usuario_usuario_id_fkey';
+            columns: ['usuario_id'];
+            isOneToOne: true;
+            referencedRelation: 'usuarios';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       registros_tiempo: {
         Row: {
           actualizado_en: string;
@@ -1699,6 +1786,15 @@ export type Database = {
         };
         Returns: Json;
       };
+      cambiar_plan_empresa: {
+        Args: {
+          p_cupon?: string;
+          p_empresa_id: string;
+          p_periodo?: string;
+          p_plan_codigo: string;
+        };
+        Returns: Json;
+      };
       canjear_invitacion: { Args: { p_codigo: string }; Returns: string };
       cliente_pertenece_empresa: {
         Args: { p_cliente_id: string; p_empresa_id: string };
@@ -1851,6 +1947,10 @@ export type Database = {
         Args: { p_empresa_id: string };
         Returns: boolean;
       };
+      puede_gestionar_plan_empresa: {
+        Args: { p_empresa_id: string };
+        Returns: boolean;
+      };
       puede_operar_orden: {
         Args: { p_empresa_id: string; p_orden_id: string };
         Returns: boolean;
@@ -1858,6 +1958,13 @@ export type Database = {
       reenviar_invitacion_empresa: {
         Args: { p_invitacion_id: string; p_token_hash: string };
         Returns: Json;
+      };
+      registrar_bloqueo_modulo: {
+        Args: {
+          p_empresa_id: string;
+          p_modulo_codigo: string;
+        };
+        Returns: string | null;
       };
       registrar_intento: {
         Args: { p_exito: boolean; p_identificador: string };

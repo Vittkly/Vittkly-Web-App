@@ -9,7 +9,10 @@
     "staging": {
       "routes": [{ "pattern": "staging.vittkly.com", "custom_domain": true }],
       "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "vittkly-web-staging" }],
-      "preview_urls": true
+      "preview_urls": true,
+      "vars": {
+        "NEXT_PUBLIC_APP_ENV": "staging"
+      }
     },
     "production": {
       "routes": [{ "pattern": "app.vittkly.com", "custom_domain": true }],

@@ -55,7 +55,10 @@ const createCompanySchema = z.object({
     .min(2, "Ingresa el nombre comercial de la empresa.")
     .max(120, "Máximo 120 caracteres."),
   rubro: z.string().trim().max(80).nullable().optional(),
-  ciudad: z.string().trim().max(80).nullable().optional(),
+  ciudad: z.string().trim().max(120).nullable().optional(),
+  departamento: z.string().trim().min(1, "Selecciona un departamento.").max(60),
+  provincia: z.string().trim().min(1, "Selecciona una provincia.").max(60),
+  distrito: z.string().trim().min(1, "Selecciona un distrito.").max(60),
   ruc: z.string().trim().max(20).nullable().optional(),
   modo: z.enum(["sumar_cuenta", "plan_propio"]),
   planCodigo: z.enum(["inicia", "crece", "empresa"]).default("crece"),
@@ -80,7 +83,7 @@ export async function selectOrganizationAction(
   redirect("/dashboard");
 }
 
-/** Ingresa a una empresa con acceso web desde /accesos o el menú del sidebar. */
+/** Ingresa a una empresa activa desde /accesos o el menú del sidebar. */
 export async function enterCompanyAction(
   organizationId: string,
 ): Promise<ActionResult> {
@@ -95,8 +98,7 @@ export async function enterCompanyAction(
   if (!organizations.some((o) => o.id === parsed.data)) {
     return {
       ok: false,
-      error:
-        "Esta empresa solo te habilitó acceso desde la app móvil de Vittkly.",
+      error: "No tienes acceso activo a esta empresa.",
     };
   }
 
@@ -132,15 +134,9 @@ export async function respondInvitationAction(
 
     let message = "Invitación rechazada.";
     if (accepted) {
-      if (accesoWeb) {
-        message = empresaNombre
-          ? `Invitación aceptada correctamente. Ya puedes entrar a ${empresaNombre}.`
-          : "Invitación aceptada correctamente. Ya puedes entrar a la empresa.";
-      } else {
-        message = empresaNombre
-          ? `Invitación aceptada. Tu acceso en ${empresaNombre} es exclusivo desde la app móvil.`
-          : "Invitación aceptada. Tu acceso es exclusivo desde la app móvil.";
-      }
+      message = empresaNombre
+        ? `Invitación aceptada correctamente. Ya puedes entrar a ${empresaNombre}.`
+        : "Invitación aceptada correctamente. Ya puedes entrar a la empresa.";
     }
 
     // No invocamos revalidatePath aquí: en Next.js 16 dispara un re-render del action POST
