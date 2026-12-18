@@ -17,6 +17,7 @@ import {
 
 export type ModulePageResolution =
   | { kind: "redirect"; href: string }
+  | { kind: "not_found" }
   | {
       kind: "locked";
       context: DashboardContextResult;
@@ -92,7 +93,7 @@ export async function resolveDynamicModulePage(
 
   const moduleMeta = resolveModuleBySlug(cleanSlug);
   if (!moduleMeta) {
-    return { kind: "redirect", href: firstAllowed };
+    return { kind: "not_found" };
   }
 
   const lockedModule = context.planLockedModules.find(

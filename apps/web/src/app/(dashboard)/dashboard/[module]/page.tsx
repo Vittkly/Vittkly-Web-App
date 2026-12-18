@@ -1,5 +1,5 @@
 import React from "react";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { resolveActiveOrganization } from "@/features/tenants/services/tenants.service";
 import { resolveDynamicModulePage } from "@/features/dashboard/services/module-route.service";
 import { DashboardHeader } from "@/features/dashboard/components/DashboardHeader";
@@ -20,6 +20,9 @@ export default async function DynamicModulePage({ params }: ModulePageProps) {
   if (!active) redirect("/accesos");
 
   const resolution = await resolveDynamicModulePage(active.id, moduleSlug);
+  if (resolution.kind === "not_found") {
+    notFound();
+  }
   if (resolution.kind === "redirect") {
     redirect(resolution.href);
   }

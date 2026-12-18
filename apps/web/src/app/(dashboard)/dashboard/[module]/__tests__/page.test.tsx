@@ -5,6 +5,9 @@ import { render, screen } from "@testing-library/react";
 const mockRedirect = vi.fn((href: string) => {
   throw new Error(`NEXT_REDIRECT:${href}`);
 });
+const mockNotFound = vi.fn(() => {
+  throw new Error("NEXT_NOT_FOUND");
+});
 const mockResolveActiveOrganization = vi.fn();
 const mockGetDashboardContext = vi.fn();
 const mockLogModuleLockView = vi.fn();
@@ -14,6 +17,7 @@ vi.mock("server-only", () => ({}));
 
 vi.mock("next/navigation", () => ({
   redirect: (href: string) => mockRedirect(href),
+  notFound: () => mockNotFound(),
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
   usePathname: () => "/dashboard/cotizaciones",
 }));
@@ -206,5 +210,55 @@ describe("[module]/page.tsx — VIT-43", () => {
       screen.queryByRole("heading", { level: 2, name: "Calidad" }),
     ).not.toBeInTheDocument();
     expect(screen.getByText("Pronto")).toBeInTheDocument();
+  });
+
+  it("llama a notFound() cuando el slug del módulo no existe en el catálogo", async () => {
+    mockGetDashboardContext.mockResolvedValueOnce({
+      user: {
+        id: "user-1",
+        nombre: "User",
+        correo: "u@v.com",
+        avatarRuta: null,
+      },
+      activePlan: {
+        id: "plan-1",
+        codigo: "empresa",
+        nombre: "Empresa",
+        estado: "activa",
+        estadoSuscripcion: "activa",
+        pruebaHasta: null,
+        usuariosIncluidos: 15,
+      },
+      activeProfile: {
+        id: "perf-1",
+        codigo: "admin",
+        nombre: "Administrador",
+        descripcion: null,
+        esPropietario: true,
+        accesoWeb: true,
+      },
+      globalCapabilities: {
+        canViewPrices: true,
+        canValidateServices: true,
+        canEditConfig: true,
+        canManageUsers: true,
+        canManagePlan: true,
+      },
+      canAccessConfig: true,
+      allowedModules: ["dashboard", "trabajos"],
+      allowedByPlanModules: ["dashboard", "trabajos"],
+      enabledModules: [],
+      planLockedModules: [],
+      roleRestrictedModules: [],
+      availableOrganizations: [],
+      availableProfilesForPreview: [],
+    });
+
+    await expect(
+      DynamicModulePage({
+        params: Promise.resolve({ module: "ruta-inexistente" }),
+      }),
+    ).rejects.toThrow("NEXT_NOT_FOUND");
+    expect(mockNotFound).toHaveBeenCalledTimes(1);
   });
 });
