@@ -136,7 +136,10 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
       ...DEFAULT_OPEN_GROUPS,
       ...(initialOpenGroups ?? {}),
     };
-    if (activeProcessForPath) {
+    if (
+      activeProcessForPath &&
+      typeof initialOpenGroups?.[activeProcessForPath] !== "boolean"
+    ) {
       base[activeProcessForPath] = true;
     }
     return {
@@ -184,15 +187,16 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
         // Ignorar JSON inválido en localStorage
       }
     }
-    if (!activeProcessForPath) {
-      return base;
+    if (activeProcessForPath && groupState.path !== pathname) {
+      return { ...base, [activeProcessForPath]: true };
     }
-    return { ...base, [activeProcessForPath]: true };
+    return base;
   }, [
     groupState,
     initialOpenGroups,
     storedOpenGroupsRaw,
     activeProcessForPath,
+    pathname,
   ]);
 
   const [isCollapsed, setIsCollapsed] = useState<boolean>(initialCollapsed);
@@ -686,6 +690,7 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
 
                 <Link
                   href="/accesos?stay=1"
+                  prefetch={false}
                   onClick={() => {
                     setShowOrgMenu(false);
                     setIsNavigatingToAccesos(true);
@@ -970,7 +975,9 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
                     isExpanded ? "gap-2.5 px-2.5" : "justify-center px-0"
                   } ${
                     active
-                      ? "bg-primary-soft text-primary-ink"
+                      ? isOpen
+                        ? "bg-primary-soft text-primary-ink"
+                        : "bg-primary-soft text-primary-ink ring-primary/25 ring-1"
                       : isOpen
                         ? `text-ink ${itemHoverBg}`
                         : `text-ink-muted hover:text-ink ${itemHoverBg}`
@@ -1250,6 +1257,7 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
                   <Link
                     key={org.id}
                     href="/accesos?stay=1"
+                    prefetch={false}
                     onClick={() => {
                       setShowGrupoModal(false);
                       setIsNavigatingToAccesos(true);

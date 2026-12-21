@@ -97,6 +97,7 @@ export function AccountMenuPopover({
 
         <Link
           href="/accesos?stay=1"
+          prefetch={false}
           onClick={onClose}
           className="text-ink hover:bg-surface-sunken flex min-h-[40px] w-full items-center gap-3 rounded-xl px-2.5 py-2 text-xs font-bold transition-colors"
         >

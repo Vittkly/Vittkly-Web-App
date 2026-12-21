@@ -361,7 +361,7 @@ describe("DashboardSidebar", () => {
     expect(finanzasHeader).toHaveTextContent("10");
   });
 
-  it("restaura initialOpenGroups, mantiene abierto el grupo activo y persiste cambios en localStorage y server action", async () => {
+  it("restaura initialOpenGroups respetando grupo activo contraído y persiste cambios en localStorage y server action", async () => {
     vi.useFakeTimers();
     try {
       window.localStorage.clear();
@@ -377,14 +377,17 @@ describe("DashboardSidebar", () => {
         />,
       );
 
-      // Ventas restaurado abierto desde preferencias; Operación forzado abierto por pathname activo
+      // Ventas restaurado abierto; Operación respeta preferencia contraída pero mantiene efecto de selección
+      const opBtn = screen.getByRole("button", { name: /Operación/i });
       expect(screen.getByRole("button", { name: /Ventas/i })).toHaveAttribute(
         "aria-expanded",
         "true",
       );
-      expect(
-        screen.getByRole("button", { name: /Operación/i }),
-      ).toHaveAttribute("aria-expanded", "true");
+      expect(opBtn).toHaveAttribute("aria-expanded", "false");
+      expect(opBtn.className).toContain("bg-primary-soft");
+      expect(opBtn.className).toContain("text-primary-ink");
+      expect(opBtn.className).toContain("ring-1");
+      expect(screen.queryByRole("link", { name: /Trabajos/i })).toBeNull();
       expect(screen.getByRole("button", { name: /Finanzas/i })).toHaveAttribute(
         "aria-expanded",
         "false",
@@ -406,6 +409,7 @@ describe("DashboardSidebar", () => {
         expect.objectContaining({
           gruposAbiertos: expect.objectContaining({
             ventas: true,
+            operacion: false,
             finanzas: true,
           }),
         }),
@@ -413,6 +417,53 @@ describe("DashboardSidebar", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("permite contraer el contenedor del grupo activo (incluso si el módulo hijo está bloqueado por plan) conservando el efecto de selección", () => {
+    window.localStorage.clear();
+    render(
+      <DashboardSidebar
+        allowedModules={["clientes"]}
+        planLockedModules={[
+          {
+            codigo: "trabajos",
+            nombre: "Trabajos",
+            grupo: "operacion",
+            minPlan: "crece",
+            requiredPlan: "Crece",
+            tooltip: "Disponible desde el plan Crece",
+            description: "Trabajos",
+            href: "/dashboard/trabajos",
+          },
+        ]}
+        canAccessConfig={false}
+      />,
+    );
+
+    // Por defecto (sin preferencias previas) el grupo activo inicia abierto
+    const opBtn = screen.getByRole("button", { name: /Operación/i });
+    expect(opBtn).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("link", { name: /Trabajos/i })).toBeInTheDocument();
+
+    // Al hacer clic en el contenedor Operación, se contrae y conserva el estilo seleccionado
+    fireEvent.click(opBtn);
+    expect(opBtn).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("link", { name: /Trabajos/i })).toBeNull();
+    expect(opBtn.className).toContain("bg-primary-soft");
+    expect(opBtn.className).toContain("text-primary-ink");
+    expect(opBtn.className).toContain("ring-1");
+
+    // Se puede volver a expandir
+    fireEvent.click(opBtn);
+    expect(opBtn).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("link", { name: /Trabajos/i })).toBeInTheDocument();
+
+    // "Plegar todo" también contrae el grupo activo conservando su efecto de selección
+    fireEvent.click(screen.getByRole("button", { name: /Plegar todo/i }));
+    expect(opBtn).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("link", { name: /Trabajos/i })).toBeNull();
+    expect(opBtn.className).toContain("bg-primary-soft");
+    expect(opBtn.className).toContain("text-primary-ink");
   });
 
   it("abre '+ Crear' con atajo 'C' fuera de inputs, muestra pill 'Pronto', y muestra buscador en TUS EMPRESAS solo cuando hay > 5 empresas", () => {

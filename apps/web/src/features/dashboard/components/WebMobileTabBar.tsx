@@ -586,6 +586,7 @@ export function WebMobileTabBar({
 
                   <Link
                     href="/accesos?stay=1"
+                    prefetch={false}
                     onClick={(e) => handleDrawerLinkClick(e, "/accesos?stay=1")}
                     className="text-ink hover:bg-surface-sunken flex min-h-[44px] items-center justify-between gap-3 px-4 py-3 text-xs font-semibold transition-colors"
                   >

@@ -180,6 +180,7 @@ export function MobileCompanyTopBar({
 
             <Link
               href="/accesos?stay=1"
+              prefetch={false}
               onClick={() => {
                 setOpen(false);
                 setIsNavigatingToAccesos(true);
