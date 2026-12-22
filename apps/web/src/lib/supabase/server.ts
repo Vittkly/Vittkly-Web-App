@@ -1,9 +1,17 @@
 import { createServerClient } from "@supabase/ssr";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import type { Database } from "@/types/database.types";
 
 export async function createClient() {
   const cookieStore = await cookies();
+  let incomingUserAgent: string | null = null;
+  try {
+    const headerStore = await headers();
+    incomingUserAgent = headerStore.get("user-agent");
+  } catch {
+    // Fuera de contexto de request HTTP
+  }
+
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
@@ -14,6 +22,15 @@ export async function createClient() {
   }
 
   return createServerClient<Database>(supabaseUrl, supabaseAnonKey, {
+    ...(incomingUserAgent
+      ? {
+          global: {
+            headers: {
+              "user-agent": incomingUserAgent,
+            },
+          },
+        }
+      : {}),
     cookies: {
       getAll() {
         return cookieStore.getAll();

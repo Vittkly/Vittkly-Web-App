@@ -22,7 +22,10 @@ import {
   Smartphone,
 } from "lucide-react";
 import {
+  DEFAULT_UBIGEO_DEPARTAMENTO,
+  DEFAULT_UBIGEO_PROVINCIA,
   completeOAuthProfileSchema,
+  formatUbigeoCiudad,
   DOCUMENT_RULES,
   isValidDocumentNumber,
   isValidE164Phone,
@@ -32,6 +35,7 @@ import {
   type CanonicalDocumentType,
 } from "@vittkly/shared";
 import { VittklyLogo } from "@/components/brand/VittklyLogo";
+import { UbigeoSelectGroup } from "@/components/ui/UbigeoSelectGroup";
 import {
   PlanSelectorStep,
   type PlanSelectionPayload,
@@ -118,7 +122,16 @@ export function CompletarDatosFlow({
   // Campos Paso 2 (Solo para from=register)
   const [companyName, setCompanyName] = useState("");
   const [rubro, setRubro] = useState("");
-  const [ciudad, setCiudad] = useState("Lima, Perú");
+  const [departamento, setDepartamento] = useState(DEFAULT_UBIGEO_DEPARTAMENTO);
+  const [provincia, setProvincia] = useState(DEFAULT_UBIGEO_PROVINCIA);
+  const [distrito, setDistrito] = useState("");
+  const [ciudad, setCiudad] = useState(
+    formatUbigeoCiudad(
+      DEFAULT_UBIGEO_DEPARTAMENTO,
+      DEFAULT_UBIGEO_PROVINCIA,
+      "",
+    ),
+  );
 
   // Estado de validación tras interacción (blur / submit)
   const [touched, setTouched] = useState<Record<string, boolean>>({});
@@ -347,11 +360,14 @@ export function CompletarDatosFlow({
 
   const handleStep2Submit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const err = validateSingleField("companyName");
-    if (err) {
-      setFieldErrors({ companyName: err });
+    const errs: Record<string, string> = {};
+    const companyErr = validateSingleField("companyName");
+    if (companyErr) errs.companyName = companyErr;
+    if (!distrito.trim()) errs.distrito = "Selecciona un distrito";
+    if (Object.keys(errs).length > 0) {
+      setFieldErrors(errs);
       setTouched((prev) => ({ ...prev, companyName: true }));
-      companyRef.current?.focus();
+      if (errs.companyName) companyRef.current?.focus();
       return;
     }
     setFieldErrors({});
@@ -366,6 +382,9 @@ export function CompletarDatosFlow({
           nombreEmpresa: companyName.trim(),
           rubro: rubro.trim() || null,
           ciudad: ciudad.trim() || null,
+          departamento: departamento.trim(),
+          provincia: provincia.trim(),
+          distrito: distrito.trim(),
           ruc: null,
           modo: payload.modo,
           planCodigo: payload.planCodigo,
@@ -788,20 +807,30 @@ export function CompletarDatosFlow({
             </div>
 
             <div>
-              <label htmlFor={`${baseId}-ciudad`} className={labelClass}>
-                CIUDAD
-              </label>
-              <input
-                id={`${baseId}-ciudad`}
-                name="ciudad"
-                type="text"
-                maxLength={50}
-                enterKeyHint="done"
-                placeholder="Ej. Lima, Perú"
-                value={ciudad}
-                onChange={(e) => setCiudad(e.target.value)}
+              <UbigeoSelectGroup
+                idPrefix={`${baseId}-ubigeo`}
+                departamento={departamento}
+                provincia={provincia}
+                distrito={distrito}
+                distritoError={fieldErrors.distrito}
                 disabled={busy}
-                className={inputClass}
+                compact
+                labelClassName={labelClass}
+                selectClassName={inputClass}
+                errorClassName={errClass}
+                onChange={(next) => {
+                  setDepartamento(next.departamento);
+                  setProvincia(next.provincia);
+                  setDistrito(next.distrito);
+                  setCiudad(next.ciudad);
+                  if (fieldErrors.distrito && next.distrito.trim()) {
+                    setFieldErrors((prev) => {
+                      const copy = { ...prev };
+                      delete copy.distrito;
+                      return copy;
+                    });
+                  }
+                }}
               />
             </div>
           </div>
@@ -809,7 +838,7 @@ export function CompletarDatosFlow({
           <div className="flex flex-wrap items-center gap-3 pt-1">
             <button
               type="submit"
-              disabled={busy}
+              disabled={busy || !distrito.trim()}
               className="bg-primary text-on-primary hover:bg-primary-hover focus-visible:outline-focus min-h-[44px] cursor-pointer rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-2 disabled:cursor-not-allowed disabled:opacity-50"
             >
               Continuar: elegir plan

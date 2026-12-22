@@ -27,7 +27,7 @@ interface MembershipOrgRow {
 }
 
 /**
- * Empresas activas del usuario autenticado (membresía activa con acceso web).
+ * Empresas activas del usuario autenticado (membresía activa).
  * El aislamiento lo garantiza RLS; el filtro por `usuario_id` es defensa en profundidad.
  */
 export const getOrganizationOptions = cache(
@@ -84,7 +84,6 @@ export const getOrganizationOptions = cache(
     );
 
     const organizations = activeRows
-      .filter((row) => row.acceso_web)
       .map<UserOrganization>((row) => ({
         id: row.empresas!.id,
         name: row.empresas!.nombre_comercial || row.empresas!.razon_social,
@@ -315,6 +314,9 @@ export async function createAdditionalCompany(params: {
   nombreEmpresa: string;
   rubro?: string | null;
   ciudad?: string | null;
+  departamento?: string | null;
+  provincia?: string | null;
+  distrito?: string | null;
   ruc?: string | null;
   modo: "sumar_cuenta" | "plan_propio";
   planCodigo: string;
@@ -327,6 +329,9 @@ export async function createAdditionalCompany(params: {
     p_plan_codigo: params.planCodigo,
     p_rubro: params.rubro ?? undefined,
     p_ciudad: params.ciudad ?? undefined,
+    p_departamento: params.departamento ?? undefined,
+    p_provincia: params.provincia ?? undefined,
+    p_distrito: params.distrito ?? undefined,
     p_modo: params.modo,
     p_periodo: params.periodo,
   });

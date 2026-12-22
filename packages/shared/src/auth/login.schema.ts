@@ -108,7 +108,10 @@ export const registerSchema = z
       .max(20, 'Máximo 20 caracteres'),
     companyName: z.string().trim().min(2, 'Ingresa el nombre o razón social de tu empresa'),
     rubro: z.string().trim().max(80).optional(),
-    ciudad: z.string().trim().max(50).optional(),
+    ciudad: z.string().trim().max(120).optional(),
+    departamento: z.string().trim().min(1, 'Selecciona un departamento').max(60),
+    provincia: z.string().trim().min(1, 'Selecciona una provincia').max(60),
+    distrito: z.string().trim().min(1, 'Selecciona un distrito').max(60),
     ruc: z
       .string()
       .trim()

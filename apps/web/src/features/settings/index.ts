@@ -1,8 +1,10 @@
 export * from "./types/settings.types";
 export * from "./services/users-profiles.repository";
 export * from "./services/company-settings.repository";
+export * from "./services/plan-subscription.repository";
 export * from "./actions/users-profiles.actions";
 export * from "./actions/company-settings.actions";
+export * from "./actions/plan-subscription.actions";
 export * from "./components/SettingsSecondaryNav";
 export * from "./components/SettingsPlaceholderCanvas";
 export * from "./components/CompanySettingsForm";
@@ -16,3 +18,5 @@ export * from "./components/InvitationsExitsTab";
 export * from "./components/ProfilesPermissionsTab";
 export * from "./components/ProfileFormModal";
 export * from "./components/ActivityAuditTab";
+export * from "./components/ChangePlanModal";
+export * from "./components/PlanSubscriptionView";

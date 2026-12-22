@@ -449,6 +449,9 @@ importers:
 
   packages/shared:
     dependencies:
+      ubigeo-peru:
+        specifier: ^2.0.2
+        version: 2.0.2
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -6373,6 +6376,9 @@ packages:
   ua-parser-js@1.0.41:
     resolution: {integrity: sha512-LbBDqdIC5s8iROCUjMbW1f5dJQTEFB1+KO9ogbvlb3nm9n4YHa5p4KTvFPWvh2Hs8gZMBuiB1/8+pdfe/tDPug==}
     hasBin: true
+
+  ubigeo-peru@2.0.2:
+    resolution: {integrity: sha512-AFMlOcnB9cj2Y77ruZ2qej1UJISsMR59Nc6GgKJLR+Oz85ivCjJgLDH96IxSISwpku9QzHM4UtdLhWmdnDW96A==}
 
   unbox-primitive@1.1.0:
     resolution: {integrity: sha512-nWJ91DjeOkej/TA8pXQ3myruKpKEYgqvpw9lz4OPHj/NWFNluYrjbz9j01CJ8yKQd2g4jFoOkINCTW2I5LEEyw==}
@@ -13780,6 +13786,8 @@ snapshots:
   ua-parser-js@0.7.41: {}
 
   ua-parser-js@1.0.41: {}
+
+  ubigeo-peru@2.0.2: {}
 
   unbox-primitive@1.1.0:
     dependencies:

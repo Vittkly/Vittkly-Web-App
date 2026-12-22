@@ -45,6 +45,11 @@ vi.mock("@/lib/supabase/server", () => ({
         mockExchangeCodeForSession(...args),
       verifyOtp: (...args: unknown[]) => mockVerifyOtp(...args),
       getUser: () => mockServerGetUser(),
+      mfa: {
+        getAuthenticatorAssuranceLevel: async () => ({
+          data: { currentLevel: "aal1", nextLevel: "aal1" },
+        }),
+      },
     },
     from: (table: string) => ({
       update: () => ({
@@ -257,7 +262,7 @@ describe("OAuth Google y Microsoft en Vittkly Web", () => {
     });
   });
 
-  it("resolveAuthCallbackRedirect intercambia code PKCE y para usuario completo resuelve /dashboard (1 web) o /accesos (0/múltiples/solo app)", async () => {
+  it("resolveAuthCallbackRedirect intercambia code PKCE y para usuario completo resuelve /dashboard (1 empresa o última usada) o /accesos (0 o múltiples sin última)", async () => {
     const completeUser = {
       id: "user-1",
       email: "ana@vittkly.com",

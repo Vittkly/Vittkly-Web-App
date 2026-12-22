@@ -155,6 +155,11 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+html,
+body {
+  overflow-x: clip;
+}
+
 body {
   margin: 0;
   background-color: var(--surface);
@@ -162,6 +167,14 @@ body {
   font-family: var(--font-sans);
   font-size: 15px;
   line-height: 24px;
+}
+
+@media (max-width: 899px) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
 }
 
 .tabular-nums {

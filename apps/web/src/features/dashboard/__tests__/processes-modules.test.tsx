@@ -55,7 +55,10 @@ describe("Procesos vs. Módulos (Sidebar, Plan Gating y Caso Borde 0 módulos)",
     expect(screen.queryByText("Equipo")).not.toBeInTheDocument();
     expect(screen.queryByText("Crecimiento")).not.toBeInTheDocument();
     expect(screen.queryByText("Reportes")).not.toBeInTheDocument();
-    expect(screen.queryByText("Configuraciones")).not.toBeInTheDocument();
+    // Otros roles sin acceso completo a Configuración solo acceden a Seguridad
+    expect(
+      screen.getByRole("link", { name: "Configuraciones" }),
+    ).toHaveAttribute("href", "/dashboard/configuraciones/seguridad");
     expect(screen.queryByText("Ocurrencias")).not.toBeInTheDocument();
 
     // Ventas se auto-abre porque pathname es /dashboard/clientes; Finanzas inicia plegado y se expande al hacer clic
@@ -95,7 +98,7 @@ describe("Procesos vs. Módulos (Sidebar, Plan Gating y Caso Borde 0 módulos)",
     expect(screen.queryByText("Ventas")).not.toBeInTheDocument();
   });
 
-  it("ProfileFormModal muestra los 19 módulos individuales sin checkboxes contenedores y deshabilita módulos fuera de plan Inicia", () => {
+  it("ProfileFormModal muestra los 23 módulos individuales sin checkboxes contenedores y deshabilita módulos fuera de plan Inicia", () => {
     const iniciaModules = getPlanModuleCodes("inicia");
 
     render(
@@ -110,13 +113,16 @@ describe("Procesos vs. Módulos (Sidebar, Plan Gating y Caso Borde 0 módulos)",
       />,
     );
 
-    // Los 19 checkboxes individuales deben renderizarse junto con sus badges de plan
+    // Los 23 checkboxes individuales deben renderizarse junto con sus badges de plan
     expect(screen.getByText("Inicio")).toBeInTheDocument();
     expect(screen.getByText("Personal")).toBeInTheDocument();
     expect(screen.getByText("Sitio web y reservas")).toBeInTheDocument();
-    expect(screen.queryByText("Ocurrencias")).not.toBeInTheDocument();
+    expect(screen.getByText("Ocurrencias")).toBeInTheDocument();
+    expect(screen.getByText("Contratos")).toBeInTheDocument();
+    expect(screen.getByText("Calidad")).toBeInTheDocument();
+    expect(screen.getByText("Valorizaciones")).toBeInTheDocument();
 
-    expect(screen.getAllByText("Disponible en plan Crece")).toHaveLength(6);
+    expect(screen.getAllByText("Disponible en plan Crece")).toHaveLength(9);
     expect(screen.getAllByText("Disponible en plan Empresa")).toHaveLength(3);
 
     const marketingLabel = screen

@@ -354,7 +354,7 @@ export async function completarActivacionAction(params: {
     excludeInvitationId: invitation.id,
   });
 
-  const canEnterDashboard = invitation.accesoWeb && remaining === 0;
+  const canEnterDashboard = remaining === 0;
   if (canEnterDashboard) {
     await setActiveOrganizationCookies(invitation.empresaId);
   } else {
@@ -600,7 +600,7 @@ export async function completarActivacionOAuthAction(params: {
     })
     .eq("id", invRow.id);
 
-  // 5. Verificar si hay otras invitaciones pendientes o si solo tiene acceso móvil
+  // 5. Verificar si hay otras invitaciones pendientes
   const remaining = await countRemainingPendingInvitations(adminClient, {
     userId: user.id,
     email: normalizedEmail,
@@ -608,7 +608,7 @@ export async function completarActivacionOAuthAction(params: {
     excludeInvitationId: invRow.id,
   });
 
-  const canEnterDashboard = Boolean(invRow.acceso_web) && remaining === 0;
+  const canEnterDashboard = remaining === 0;
   if (canEnterDashboard) {
     await setActiveOrganizationCookies(invRow.empresa_id);
   } else {

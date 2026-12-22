@@ -10,6 +10,10 @@ import {
   initializeOrganizationContext,
 } from "@/features/tenants/services/org-session";
 import {
+  sendPasswordRecoveryEmail,
+  sendSignupConfirmationEmail,
+} from "../services/auth-mailer";
+import {
   loginSchema,
   registerSchema,
   forgotPasswordSchema,
@@ -223,6 +227,12 @@ export async function loginAction(
     console.warn("[Vittkly Auth] Advertencia verificando membresías:", memErr);
   }
 
+  const aalResp = await supabase.auth.mfa?.getAuthenticatorAssuranceLevel?.();
+  const aalData = aalResp?.data;
+  if (aalData?.nextLevel === "aal2" && aalData.currentLevel !== "aal2") {
+    redirect("/verificar-2fa");
+  }
+
   revalidatePath("/", "layout");
   redirect(
     (await initializeOrganizationContext()) === "ready"
@@ -255,6 +265,9 @@ export async function registerAction(
     companyName: formData.get("companyName")?.toString() || "",
     rubro: formData.get("rubro")?.toString() || undefined,
     ciudad: formData.get("ciudad")?.toString() || undefined,
+    departamento: formData.get("departamento")?.toString() || undefined,
+    provincia: formData.get("provincia")?.toString() || undefined,
+    distrito: formData.get("distrito")?.toString() || undefined,
     ruc: formData.get("ruc")?.toString() || undefined,
     planCode: formData.get("planCode")?.toString() || "crece",
     periodo: formData.get("periodo")?.toString() || "mensual",
@@ -289,6 +302,9 @@ export async function registerAction(
     companyName,
     rubro,
     ciudad,
+    departamento,
+    provincia,
+    distrito,
     ruc,
     planCode,
     periodo,
@@ -296,39 +312,163 @@ export async function registerAction(
     password,
   } = validation.data;
   const cleanEmail = email.toLowerCase();
+  const cleanDocNumber = numeroDocumento.trim().toUpperCase();
   const supabase = await createServerClient();
 
+  let adminClient: ReturnType<typeof createAdminClient> | null = null;
+  try {
+    adminClient = createAdminClient();
+  } catch {
+    adminClient = null;
+  }
+
+  // 0. Validar colisión previa de documento de identidad para dar feedback claro en lugar de 500
+  if (adminClient && cleanDocNumber) {
+    try {
+      const { data: docOwner } = await adminClient
+        .from("usuarios")
+        .select("id, correo")
+        .eq("tipo_documento", tipoDocumento)
+        .eq("numero_documento", cleanDocNumber)
+        .maybeSingle();
+
+      if (
+        docOwner &&
+        (docOwner.correo ?? "").trim().toLowerCase() !== cleanEmail
+      ) {
+        return {
+          error:
+            "Este documento de identidad ya está registrado en otra cuenta.",
+          fieldErrors: {
+            numeroDocumento:
+              "Este documento de identidad ya está registrado en otra cuenta.",
+          },
+        };
+      }
+    } catch {
+      // Continuar flujo normal si la consulta preventiva falla
+    }
+  }
+
   const origin = await getTrustedSiteUrl();
+  const userMetadata = {
+    full_name: fullName,
+    tipo_documento: tipoDocumento,
+    numero_documento: cleanDocNumber,
+    company_name: companyName,
+    ruc: ruc || null,
+    plan_code: planCode,
+    periodo,
+    rubro: rubro || null,
+    ciudad: ciudad || null,
+    departamento: departamento || null,
+    provincia: provincia || null,
+    distrito: distrito || null,
+  };
 
   // 1. Registro en Supabase Auth
   const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
     email: cleanEmail,
     password,
     options: {
-      emailRedirectTo: `${origin}/auth/callback?next=/dashboard`,
-      data: {
-        full_name: fullName,
-        tipo_documento: tipoDocumento,
-        numero_documento: numeroDocumento,
-        company_name: companyName,
-        ruc: ruc || null,
-        plan_code: planCode,
-        periodo,
-        rubro: rubro || null,
-        ciudad: ciudad || null,
-      },
+      emailRedirectTo: `${origin}/auth/callback?from=register&next=/accesos/auto`,
+      data: userMetadata,
     },
   });
 
   if (signUpError) {
+    const errLower = signUpError.message?.toLowerCase() ?? "";
     if (
-      signUpError.message?.toLowerCase().includes("already registered") ||
-      signUpError.message?.toLowerCase().includes("user already exists")
+      errLower.includes("already registered") ||
+      errLower.includes("user already exists") ||
+      errLower.includes("email_exists")
     ) {
       return {
         error:
           "Ya existe una cuenta registrada con este correo electrónico. Por favor inicia sesión.",
       };
+    }
+
+    if (errLower.includes("usuarios_documento_uq")) {
+      return {
+        error: "Este documento de identidad ya está registrado en otra cuenta.",
+        fieldErrors: {
+          numeroDocumento:
+            "Este documento de identidad ya está registrado en otra cuenta.",
+        },
+      };
+    }
+
+    // Respaldo automático vía Admin generateLink + Resend API (dominio verificado vittkly.com)
+    // cuando el SMTP interno de Supabase falla al despachar el correo de confirmación
+    if (adminClient) {
+      try {
+        const { data: linkData, error: linkErr } =
+          await adminClient.auth.admin.generateLink({
+            type: "signup",
+            email: cleanEmail,
+            password,
+            options: {
+              redirectTo: `${origin}/auth/callback?from=register&next=/accesos/auto`,
+              data: userMetadata,
+            },
+          });
+
+        if (linkErr) {
+          const linkErrLower = linkErr.message?.toLowerCase() ?? "";
+          if (
+            linkErrLower.includes("already been registered") ||
+            linkErrLower.includes("already registered") ||
+            linkErrLower.includes("user already exists") ||
+            linkErrLower.includes("email_exists")
+          ) {
+            return {
+              error:
+                "Ya existe una cuenta registrada con este correo electrónico. Por favor inicia sesión.",
+            };
+          }
+          console.error(
+            "[Vittkly Register] Error en generateLink de respaldo:",
+            linkErr,
+          );
+          return {
+            error: "No se pudo crear la cuenta. Intenta nuevamente.",
+          };
+        }
+
+        const hashedToken = linkData?.properties?.hashed_token;
+        const confirmLink = hashedToken
+          ? `${origin}/auth/callback?token_hash=${encodeURIComponent(hashedToken)}&type=signup&from=register&next=/accesos/auto`
+          : linkData?.properties?.action_link;
+
+        if (confirmLink) {
+          await sendSignupConfirmationEmail({
+            email: cleanEmail,
+            fullName,
+            companyName,
+            planCode,
+            confirmUrl: confirmLink,
+          });
+
+          const fallbackConfirmUrl = `/register/confirmacion?email=${encodeURIComponent(cleanEmail)}&company=${encodeURIComponent(companyName)}&plan=${encodeURIComponent(planCode)}`;
+          redirect(fallbackConfirmUrl);
+        }
+      } catch (fallbackErr) {
+        // Re-lanzar si es NEXT_REDIRECT de Next.js
+        if (
+          fallbackErr &&
+          typeof fallbackErr === "object" &&
+          "digest" in fallbackErr &&
+          typeof (fallbackErr as { digest?: unknown }).digest === "string" &&
+          (fallbackErr as { digest: string }).digest.startsWith("NEXT_REDIRECT")
+        ) {
+          throw fallbackErr;
+        }
+        console.error(
+          "[Vittkly Register] Excepción en respaldo generateLink:",
+          fallbackErr,
+        );
+      }
     }
 
     return {
@@ -355,6 +495,9 @@ export async function registerAction(
         p_plan_codigo: planCode,
         p_rubro: rubro || undefined,
         p_ciudad: ciudad || undefined,
+        p_departamento: departamento || undefined,
+        p_provincia: provincia || undefined,
+        p_distrito: distrito || undefined,
         p_modo: "plan_propio",
         p_periodo: periodo,
       });
@@ -390,6 +533,17 @@ export async function logoutAction(): Promise<void> {
 }
 
 /**
+ * Server Action: Cerrar sesión en todos los dispositivos (scope global).
+ */
+export async function logoutAllDevicesAction(): Promise<void> {
+  const supabase = await createServerClient();
+  await supabase.auth.signOut({ scope: "global" });
+  await clearActiveOrganizationCookie();
+  revalidatePath("/", "layout");
+  redirect("/login");
+}
+
+/**
  * Server Action: Solicitar enlace de recuperación de contraseña vía correo.
  *
  * AppSec y Anti-Enumeración (Zero User-Enumeration):
@@ -416,9 +570,28 @@ export async function forgotPasswordAction(
 
   const supabase = await createServerClient();
   try {
-    await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${origin}/auth/callback?next=/restablecer-contrasena`,
-    });
+    const { error: resetErr } = await supabase.auth.resetPasswordForEmail(
+      email,
+      {
+        redirectTo: `${origin}/auth/callback?next=/restablecer-contrasena`,
+      },
+    );
+
+    if (resetErr) {
+      const adminClient = createAdminClient();
+      const { data: linkData } = await adminClient.auth.admin.generateLink({
+        type: "recovery",
+        email,
+        options: {
+          redirectTo: `${origin}/auth/callback?next=/restablecer-contrasena`,
+        },
+      });
+      const hashedToken = linkData?.properties?.hashed_token;
+      if (hashedToken) {
+        const resetUrl = `${origin}/auth/callback?token_hash=${encodeURIComponent(hashedToken)}&type=recovery&next=/restablecer-contrasena`;
+        await sendPasswordRecoveryEmail({ email, resetUrl });
+      }
+    }
   } catch (err) {
     console.warn("[Vittkly Auth] Error enviando correo de recuperación:", err);
   }
@@ -778,6 +951,12 @@ export async function redeemInvitationAction(
             : "No se pudo validar el código de invitación VK-XXXX-XXXX.",
       };
     }
+  }
+
+  const aalResp = await supabase.auth.mfa?.getAuthenticatorAssuranceLevel?.();
+  const aalData = aalResp?.data;
+  if (aalData?.nextLevel === "aal2" && aalData.currentLevel !== "aal2") {
+    redirect("/verificar-2fa");
   }
 
   revalidatePath("/", "layout");

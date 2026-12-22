@@ -1,11 +1,15 @@
 import React from "react";
 import { redirect } from "next/navigation";
 import { resolveActiveOrganization } from "@/features/tenants/services/tenants.service";
+import { getDashboardContext } from "@/features/dashboard/services/modules.service";
+import { SecuritySettingsCard } from "@/features/auth/components/SecuritySettingsCard";
 import {
   CompanySettingsForm,
   getCompanySettingsBundle,
+  getPlanSubscriptionBundle,
   getUsersProfilesBundle,
   parseUsersProfilesTab,
+  PlanSubscriptionView,
   UsersProfilesView,
   SettingsPlaceholderCanvas,
   SETTINGS_SUBMODULES,
@@ -32,6 +36,14 @@ export default async function SettingsSectionPage({
   if (!userId) redirect("/login");
   if (!active) redirect("/accesos");
 
+  const context = await getDashboardContext(active.id);
+  const isAdmin = Boolean(context?.canAccessConfig);
+
+  // Roles no administradores solo pueden acceder a Seguridad dentro de Configuraciones
+  if (!isAdmin && sectionSlug !== "seguridad") {
+    redirect("/dashboard/configuraciones/seguridad");
+  }
+
   // 1. MÓDULO ACTIVO: Empresa (CFG-EMP)
   if (sectionSlug === "empresa") {
     const companySettings = await getCompanySettingsBundle(active.id);
@@ -55,7 +67,31 @@ export default async function SettingsSectionPage({
     );
   }
 
-  // 2. RESTO DE MÓDULOS: Cascarones limpios "Próximamente disponible"
+  // 3. MÓDULO ACTIVO: Mi plan y consumo (CFG-PLN)
+  if (sectionSlug === "plan" || sectionSlug === "mi-plan") {
+    const planBundle = await getPlanSubscriptionBundle(active.id);
+    if (!planBundle) redirect("/accesos");
+    return (
+      <PlanSubscriptionView bundle={planBundle} companyName={active.name} />
+    );
+  }
+
+  // 4. MÓDULO ACTIVO: Seguridad (2FA y cierre de sesiones)
+  if (sectionSlug === "seguridad") {
+    return (
+      <div className="flex flex-1 flex-col gap-6 p-5 sm:p-7">
+        <div className="space-y-1">
+          <h1 className="text-ink text-xl font-bold">Seguridad</h1>
+          <p className="text-ink-muted text-sm">
+            Verificación en 2 pasos y cierre de sesiones abiertas
+          </p>
+        </div>
+        <SecuritySettingsCard empresaId={active.id} isAdmin={isAdmin} />
+      </div>
+    );
+  }
+
+  // 5. RESTO DE MÓDULOS: Cascarones limpios "Próximamente disponible"
   const submodule: SettingsSubmodule = SETTINGS_SUBMODULES.find(
     (s) => s.slug === sectionSlug,
   ) || {

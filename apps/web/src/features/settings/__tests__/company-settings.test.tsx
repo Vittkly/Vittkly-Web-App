@@ -39,7 +39,7 @@ const BASE_COMPANY_DATA: CompanySettingsBundle = {
   ruc: "20609000008",
   direccion: "Av. Javier Prado Este 4200, Surco, Lima",
   rubro: "Saneamiento ambiental y limpieza industrial",
-  ciudad: "Lima",
+  ciudad: "Lima, Lima, Santiago de Surco",
   whatsappTelefono: "+51 987 654 321",
   encabezadoDocumento: "Vitta Kleanly",
   piePaginaDocumento: "Gracias por confiar en nosotros • Garantía 30 días",
@@ -313,8 +313,10 @@ describe("Submódulo /dashboard/configuraciones/empresa (VIT-65)", () => {
       "https://cdn.example.com/cleanpro-logo.png",
     );
 
-    // Abrir modal "Resumen del grupo"
-    fireEvent.click(screen.getByRole("button", { name: "Resumen del grupo" }));
+    // Abrir modal "Resumen del grupo" desde el botón del footer del sidebar
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Resumen del grupo" })[1],
+    );
     const cleanProImagesInModal = screen.getAllByAltText(
       "Clean Pro",
     ) as HTMLImageElement[];

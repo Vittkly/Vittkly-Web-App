@@ -1,5 +1,7 @@
 export type PlanCode = 'inicia' | 'crece' | 'empresa';
 
+export type ModuleOperationModelCode = 'comun' | 'visita' | 'contrato';
+
 export type ProcessKey = 'root' | 'ventas' | 'operacion' | 'finanzas' | 'equipo' | 'crecimiento';
 
 export type ModuleIconKey =
@@ -8,13 +10,17 @@ export type ModuleIconKey =
   | 'BarChart2'
   | 'Users'
   | 'FilePlus2'
+  | 'FileSignature'
   | 'Box'
   | 'ClipboardCheck'
+  | 'AlertTriangle'
   | 'Clock'
+  | 'ShieldCheck'
   | 'Heart'
   | 'CircleDollarSign'
   | 'Receipt'
   | 'FileText'
+  | 'Calculator'
   | 'Landmark'
   | 'TrendingUp'
   | 'IdCard'
@@ -30,13 +36,17 @@ export const CANONICAL_MODULE_CODES = [
   'calendario',
   'clientes',
   'cotizaciones',
+  'contratos',
   'inventario',
   'trabajos',
+  'ocurrencias',
   'tiempo',
+  'calidad',
   'post_venta',
   'cobranzas',
   'comprobantes',
   'liquidaciones',
+  'valorizaciones',
   'caja_bancos',
   'rentabilidad',
   'personal',
@@ -75,6 +85,7 @@ export interface CanonicalModuleMeta {
   processLabel: string;
   iconKey: ModuleIconKey;
   minPlan: PlanCode;
+  modelo: ModuleOperationModelCode;
   isPronto?: boolean;
   orden: number;
 }
@@ -93,6 +104,7 @@ export const CANONICAL_MODULES: readonly CanonicalModuleMeta[] = [
     processLabel: 'General',
     iconKey: 'LayoutGrid',
     minPlan: 'inicia',
+    modelo: 'comun',
     orden: 1,
   },
   {
@@ -107,6 +119,7 @@ export const CANONICAL_MODULES: readonly CanonicalModuleMeta[] = [
     processLabel: 'General',
     iconKey: 'Calendar',
     minPlan: 'inicia',
+    modelo: 'comun',
     orden: 2,
   },
 
@@ -123,6 +136,7 @@ export const CANONICAL_MODULES: readonly CanonicalModuleMeta[] = [
     processLabel: 'Ventas',
     iconKey: 'Users',
     minPlan: 'inicia',
+    modelo: 'comun',
     orden: 3,
   },
   {
@@ -137,7 +151,24 @@ export const CANONICAL_MODULES: readonly CanonicalModuleMeta[] = [
     processLabel: 'Ventas',
     iconKey: 'FilePlus2',
     minPlan: 'inicia',
+    modelo: 'comun',
     orden: 4,
+  },
+  {
+    code: 'contratos',
+    slug: 'contratos',
+    aliasSlugs: [],
+    href: '/dashboard/contratos',
+    label: 'Contratos',
+    shortHeaderCode: 'VE-CON',
+    description: 'Contratos recurrentes, renovaciones, SLA y alcances pactados.',
+    process: 'ventas',
+    processLabel: 'Ventas',
+    iconKey: 'FileSignature',
+    minPlan: 'crece',
+    modelo: 'contrato',
+    isPronto: true,
+    orden: 5,
   },
 
   // Proceso: Operación
@@ -153,7 +184,8 @@ export const CANONICAL_MODULES: readonly CanonicalModuleMeta[] = [
     processLabel: 'Operación',
     iconKey: 'Box',
     minPlan: 'inicia',
-    orden: 5,
+    modelo: 'comun',
+    orden: 6,
   },
   {
     code: 'trabajos',
@@ -167,21 +199,55 @@ export const CANONICAL_MODULES: readonly CanonicalModuleMeta[] = [
     processLabel: 'Operación',
     iconKey: 'ClipboardCheck',
     minPlan: 'inicia',
-    orden: 6,
+    modelo: 'comun',
+    orden: 7,
+  },
+  {
+    code: 'ocurrencias',
+    slug: 'ocurrencias',
+    aliasSlugs: [],
+    href: '/dashboard/ocurrencias',
+    label: 'Ocurrencias',
+    shortHeaderCode: 'OP-OCU',
+    description: 'Registro de incidencias operativas, novedades y escalamientos en campo.',
+    process: 'operacion',
+    processLabel: 'Operación',
+    iconKey: 'AlertTriangle',
+    minPlan: 'inicia',
+    modelo: 'comun',
+    isPronto: true,
+    orden: 8,
   },
   {
     code: 'tiempo',
     slug: 'tiempo',
     aliasSlugs: [],
     href: '/dashboard/tiempo',
-    label: 'Tiempo',
+    label: 'Tiempo y asistencia',
     shortHeaderCode: 'OP-TIME',
     description: 'Marcaciones de jornada, asistencia y control de horas.',
     process: 'operacion',
     processLabel: 'Operación',
     iconKey: 'Clock',
     minPlan: 'inicia',
-    orden: 7,
+    modelo: 'comun',
+    orden: 9,
+  },
+  {
+    code: 'calidad',
+    slug: 'calidad',
+    aliasSlugs: [],
+    href: '/dashboard/calidad',
+    label: 'Calidad',
+    shortHeaderCode: 'OP-CAL',
+    description: 'Inspecciones de calidad, checklists de supervisión y no conformidades.',
+    process: 'operacion',
+    processLabel: 'Operación',
+    iconKey: 'ShieldCheck',
+    minPlan: 'crece',
+    modelo: 'contrato',
+    isPronto: true,
+    orden: 10,
   },
   {
     code: 'post_venta',
@@ -195,7 +261,8 @@ export const CANONICAL_MODULES: readonly CanonicalModuleMeta[] = [
     processLabel: 'Operación',
     iconKey: 'Heart',
     minPlan: 'crece',
-    orden: 8,
+    modelo: 'visita',
+    orden: 11,
   },
 
   // Proceso: Finanzas
@@ -211,7 +278,8 @@ export const CANONICAL_MODULES: readonly CanonicalModuleMeta[] = [
     processLabel: 'Finanzas',
     iconKey: 'CircleDollarSign',
     minPlan: 'inicia',
-    orden: 9,
+    modelo: 'comun',
+    orden: 12,
   },
   {
     code: 'comprobantes',
@@ -225,7 +293,8 @@ export const CANONICAL_MODULES: readonly CanonicalModuleMeta[] = [
     processLabel: 'Finanzas',
     iconKey: 'Receipt',
     minPlan: 'inicia',
-    orden: 10,
+    modelo: 'comun',
+    orden: 13,
   },
   {
     code: 'liquidaciones',
@@ -239,7 +308,24 @@ export const CANONICAL_MODULES: readonly CanonicalModuleMeta[] = [
     processLabel: 'Finanzas',
     iconKey: 'FileText',
     minPlan: 'crece',
-    orden: 11,
+    modelo: 'comun',
+    orden: 14,
+  },
+  {
+    code: 'valorizaciones',
+    slug: 'valorizaciones',
+    aliasSlugs: [],
+    href: '/dashboard/valorizaciones',
+    label: 'Valorizaciones',
+    shortHeaderCode: 'FI-VAL',
+    description: 'Valorizaciones periódicas de avance, entregables y facturación de contratos.',
+    process: 'finanzas',
+    processLabel: 'Finanzas',
+    iconKey: 'Calculator',
+    minPlan: 'crece',
+    modelo: 'contrato',
+    isPronto: true,
+    orden: 15,
   },
   {
     code: 'caja_bancos',
@@ -253,7 +339,8 @@ export const CANONICAL_MODULES: readonly CanonicalModuleMeta[] = [
     processLabel: 'Finanzas',
     iconKey: 'Landmark',
     minPlan: 'empresa',
-    orden: 12,
+    modelo: 'comun',
+    orden: 16,
   },
   {
     code: 'rentabilidad',
@@ -267,7 +354,8 @@ export const CANONICAL_MODULES: readonly CanonicalModuleMeta[] = [
     processLabel: 'Finanzas',
     iconKey: 'TrendingUp',
     minPlan: 'crece',
-    orden: 13,
+    modelo: 'comun',
+    orden: 17,
   },
 
   // Proceso: Equipo
@@ -283,8 +371,9 @@ export const CANONICAL_MODULES: readonly CanonicalModuleMeta[] = [
     processLabel: 'Equipo',
     iconKey: 'IdCard',
     minPlan: 'inicia',
+    modelo: 'comun',
     isPronto: true,
-    orden: 14,
+    orden: 18,
   },
   {
     code: 'pagos_personal',
@@ -298,7 +387,8 @@ export const CANONICAL_MODULES: readonly CanonicalModuleMeta[] = [
     processLabel: 'Equipo',
     iconKey: 'Banknote',
     minPlan: 'crece',
-    orden: 15,
+    modelo: 'comun',
+    orden: 19,
   },
   {
     code: 'biblioteca_academia',
@@ -312,7 +402,8 @@ export const CANONICAL_MODULES: readonly CanonicalModuleMeta[] = [
     processLabel: 'Equipo',
     iconKey: 'GraduationCap',
     minPlan: 'crece',
-    orden: 16,
+    modelo: 'comun',
+    orden: 20,
   },
 
   // Proceso: Crecimiento
@@ -328,7 +419,8 @@ export const CANONICAL_MODULES: readonly CanonicalModuleMeta[] = [
     processLabel: 'Crecimiento',
     iconKey: 'Megaphone',
     minPlan: 'empresa',
-    orden: 17,
+    modelo: 'visita',
+    orden: 21,
   },
   {
     code: 'sitio_web_reservas',
@@ -342,7 +434,8 @@ export const CANONICAL_MODULES: readonly CanonicalModuleMeta[] = [
     processLabel: 'Crecimiento',
     iconKey: 'Globe',
     minPlan: 'empresa',
-    orden: 18,
+    modelo: 'visita',
+    orden: 22,
   },
 
   // Sin proceso (acceso directo en raíz del Sidebar — parte inferior)
@@ -358,7 +451,8 @@ export const CANONICAL_MODULES: readonly CanonicalModuleMeta[] = [
     processLabel: 'General',
     iconKey: 'BarChart2',
     minPlan: 'crece',
-    orden: 19,
+    modelo: 'comun',
+    orden: 23,
   },
 ] as const;
 
@@ -404,6 +498,27 @@ export function isModuleIncludedInPlan(
   return PLAN_RANK[planCode] >= PLAN_RANK[meta.minPlan];
 }
 
+/**
+ * Determina si un módulo es visible según el modelo operativo de la empresa
+ * (`visita`, `contrato`, `ambos`, o null/desconocido como fallback permisivo).
+ */
+export function isModuleVisibleForOperationModel(
+  moduleModel: ModuleOperationModelCode,
+  companyModel?: string | null,
+): boolean {
+  const normalized = (companyModel ?? '').trim().toLowerCase();
+  if (!normalized || normalized === 'ambos' || moduleModel === 'comun') {
+    return true;
+  }
+  if (normalized === 'visita') {
+    return moduleModel !== 'contrato';
+  }
+  if (normalized === 'contrato') {
+    return moduleModel !== 'visita';
+  }
+  return true;
+}
+
 export function getPlanModuleCodes(planCode: PlanCode): CanonicalModuleCode[] {
   return CANONICAL_MODULES.filter((m) => isModuleIncludedInPlan(m.code, planCode)).map(
     (m) => m.code,
@@ -415,6 +530,66 @@ export function getRequiredPlanBadgeLabel(minPlan: PlanCode): string {
   if (minPlan === 'crece') return 'Disponible en plan Crece';
   return 'Incluido en plan Inicia';
 }
+
+export function getRequiredPlanTooltip(minPlan: PlanCode): string {
+  if (minPlan === 'empresa') return 'Disponible desde el plan Empresa';
+  if (minPlan === 'crece') return 'Disponible desde el plan Crece';
+  return 'Incluido en el plan Inicia';
+}
+
+export interface PlanCatalogItem {
+  codigo: PlanCode;
+  nombre: string;
+  bajada: string;
+  precioMensual: number;
+  precioAnual: number;
+  usuariosIncluidos: number;
+  recomendado?: boolean;
+  bullets: readonly string[];
+}
+
+export const PLANS_CATALOG: readonly PlanCatalogItem[] = [
+  {
+    codigo: 'inicia',
+    nombre: 'Inicia',
+    bajada: 'Para ordenar tu negocio desde el día uno',
+    precioMensual: 89,
+    precioAnual: 890,
+    usuariosIncluidos: 3,
+    bullets: [
+      '3 usuarios incluidos',
+      '1 empresa',
+      '10 módulos: clientes, agenda, cotizaciones, trabajos, app del técnico y cobros',
+    ],
+  },
+  {
+    codigo: 'crece',
+    nombre: 'Crece',
+    bajada: 'Para equipos que cobran, facturan y hacen seguimiento',
+    precioMensual: 189,
+    precioAnual: 1890,
+    usuariosIncluidos: 8,
+    recomendado: true,
+    bullets: [
+      '8 usuarios incluidos',
+      'Empresas ilimitadas',
+      'Todo lo de Inicia y además: CRM y post venta, Cobros y finanzas, Reportes avanzados, Comprobantes SUNAT y 4 más',
+    ],
+  },
+  {
+    codigo: 'empresa',
+    nombre: 'Empresa',
+    bajada: 'Para varias sedes, marketing y portal de clientes',
+    precioMensual: 349,
+    precioAnual: 3490,
+    usuariosIncluidos: 15,
+    bullets: [
+      '15 usuarios incluidos',
+      'Empresas ilimitadas',
+      'Todo lo de Crece y además: Marketing: campañas, referidos y Meta, Caja y bancos, Portal Hub del cliente, Multiempresa y 1 más',
+    ],
+  },
+] as const;
 
 /**
  * Fuente única para determinar si una membresía tiene rol administrativo real.
@@ -482,7 +657,7 @@ export function normalizeModuleCodesToCanonical(
         break;
       default:
         // Contenedores ('ventas', 'operacion', 'equipo', 'crecimiento') y códigos retirados
-        // ('ocurrencias', 'contratos', 'valorizaciones', 'configuraciones', etc.) se excluyen.
+        // ('configuraciones', etc.) se excluyen.
         break;
     }
   }
