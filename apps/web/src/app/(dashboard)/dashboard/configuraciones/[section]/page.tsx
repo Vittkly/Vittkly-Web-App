@@ -2,9 +2,12 @@ import React from "react";
 import { redirect } from "next/navigation";
 import { resolveActiveOrganization } from "@/features/tenants/services/tenants.service";
 import { getDashboardContext } from "@/features/dashboard/services/modules.service";
+import { CentralAccessDeniedView } from "@/features/dashboard/components/CentralAccessDeniedView";
 import { SecuritySettingsCard } from "@/features/auth/components/SecuritySettingsCard";
 import {
+  ClientSettingsView,
   CompanySettingsForm,
+  getClientSettingsBundle,
   getCompanySettingsBundle,
   getPlanSubscriptionBundle,
   getUsersProfilesBundle,
@@ -38,6 +41,21 @@ export default async function SettingsSectionPage({
 
   const context = await getDashboardContext(active.id);
   const isAdmin = Boolean(context?.canAccessConfig);
+  const isClientSettingsSection =
+    sectionSlug === "crm-clientes" || sectionSlug === "clientes";
+
+  // VIT-105 AC #3: roles no administradores ven «Sin permiso» explícito al intentar entrar
+  if (!isAdmin && isClientSettingsSection) {
+    return (
+      <CentralAccessDeniedView
+        includeHeader={false}
+        title="Sin permiso"
+        message="Tu perfil actual no cuenta con permisos de administrador para ver o modificar la configuración de clientes. Si necesitas acceso, comunícate con el administrador de tu empresa."
+        backHref="/dashboard"
+        backLabel="Volver al Inicio"
+      />
+    );
+  }
 
   // Roles no administradores solo pueden acceder a Seguridad dentro de Configuraciones
   if (!isAdmin && sectionSlug !== "seguridad") {
@@ -51,6 +69,19 @@ export default async function SettingsSectionPage({
     return (
       <div className="flex flex-1 flex-col p-5 sm:p-7">
         <CompanySettingsForm initialData={companySettings} />
+      </div>
+    );
+  }
+
+  // 2. MÓDULO ACTIVO: CRM & Clientes (CFG-CRM / VIT-105)
+  if (isClientSettingsSection) {
+    const clientSettingsBundle = await getClientSettingsBundle(active.id);
+    return (
+      <div className="flex flex-1 flex-col p-4 sm:p-6 lg:p-7">
+        <ClientSettingsView
+          initialBundle={clientSettingsBundle}
+          companyName={active.name}
+        />
       </div>
     );
   }

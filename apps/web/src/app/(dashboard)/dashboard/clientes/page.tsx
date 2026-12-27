@@ -5,14 +5,16 @@ import { resolveDynamicModulePage } from "@/features/dashboard/services/module-r
 import { DashboardHeader } from "@/features/dashboard/components/DashboardHeader";
 import { ModulePlanLockedView } from "@/features/dashboard/components/ModulePlanLockedView";
 import {
+  ClientDirectorySegmentsView,
+  listClientsWithSegments,
+} from "@/features/clients";
+import {
   canUserEditClients,
   getClientsConfig,
-  listClientsBase,
 } from "@/features/clients/services/clients.repository";
-import { ClientsDirectoryView } from "@/features/clients/components/ClientsDirectoryView";
 import { toLockedModuleProps } from "@/features/clients/utils/client-route-props";
 
-export default async function ClientesPage({
+export default async function ClientsDirectoryPage({
   searchParams,
 }: {
   searchParams: Promise<{ nuevo?: string }>;
@@ -29,10 +31,10 @@ export default async function ClientesPage({
   }
 
   const { context } = resolution;
-  const [{ nuevo }, config, clients, canEdit] = await Promise.all([
+  const [{ nuevo }, bundle, config, canEdit] = await Promise.all([
     searchParams,
+    listClientsWithSegments(active.id),
     getClientsConfig(active.id),
-    listClientsBase(active.id),
     canUserEditClients(active.id),
   ]);
 
@@ -50,9 +52,11 @@ export default async function ClientesPage({
           "biblioteca_academia",
         )}
       />
-      <ClientsDirectoryView
+
+      <ClientDirectorySegmentsView
+        bundle={bundle}
+        canAccessConfig={context.canAccessConfig}
         empresaId={active.id}
-        clients={clients}
         config={config}
         canEdit={canEdit}
         openNewOnMount={nuevo === "1"}

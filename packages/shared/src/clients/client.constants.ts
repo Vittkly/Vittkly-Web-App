@@ -27,7 +27,7 @@ export const CLIENT_COMMUNICATION_USES: readonly ClientCommunicationUseDef[] = [
   { codigo: 'seguimiento', label: 'Seguimiento y cierre de servicios' },
 ] as const;
 
-export const CLIENT_CUSTOM_FIELD_TYPES = [
+export const CLIENT_FORM_CUSTOM_FIELD_TYPES = [
   'texto',
   'lista',
   'fecha',
@@ -37,7 +37,7 @@ export const CLIENT_CUSTOM_FIELD_TYPES = [
   'medida',
 ] as const;
 
-export type ClientCustomFieldType = (typeof CLIENT_CUSTOM_FIELD_TYPES)[number];
+export type ClientFormCustomFieldType = (typeof CLIENT_FORM_CUSTOM_FIELD_TYPES)[number];
 
 export interface ClientCatalogOption {
   codigo: string;
@@ -57,7 +57,7 @@ export interface ClientDocumentTypeDef extends ClientCatalogOption {
 export interface ClientCustomFieldDef {
   codigo: string;
   nombre: string;
-  tipo: ClientCustomFieldType;
+  tipo: ClientFormCustomFieldType;
   obligatorio?: boolean;
   opciones?: string[];
   unidades?: string[];
@@ -511,8 +511,8 @@ function parseCustomFields(raw: unknown): ClientCustomFieldDef[] {
               .replace(/[^a-z0-9]+/g, '_')
               .replace(/^_|_$/g, '');
       const rawTipo = typeof obj.tipo === 'string' ? obj.tipo.trim() : 'texto';
-      const tipo = CLIENT_CUSTOM_FIELD_TYPES.includes(rawTipo as ClientCustomFieldType)
-        ? (rawTipo as ClientCustomFieldType)
+      const tipo = CLIENT_FORM_CUSTOM_FIELD_TYPES.includes(rawTipo as ClientFormCustomFieldType)
+        ? (rawTipo as ClientFormCustomFieldType)
         : 'texto';
       if (!codigo || !nombre) return null;
       const opciones = asArray(obj.opciones)

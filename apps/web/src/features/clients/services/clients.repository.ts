@@ -1115,3 +1115,5 @@ export async function updateClientInDb(
     phoneWarnings,
   };
 }
+
+export * from "./clients-profile.repository";
