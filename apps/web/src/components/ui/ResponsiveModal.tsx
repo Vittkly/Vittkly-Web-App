@@ -33,6 +33,7 @@ export function ResponsiveModal({
 }: ResponsiveModalProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
+  const mouseDownOnBackdropRef = useRef(false);
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -103,8 +104,17 @@ export function ResponsiveModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
+      onMouseDown={(e) => {
+        mouseDownOnBackdropRef.current = e.target === e.currentTarget;
+      }}
       onClick={(e) => {
-        if (e.target === e.currentTarget && !disableClose) {
+        const startedOnBackdrop = mouseDownOnBackdropRef.current;
+        mouseDownOnBackdropRef.current = false;
+        if (
+          startedOnBackdrop &&
+          e.target === e.currentTarget &&
+          !disableClose
+        ) {
           onClose();
         }
       }}

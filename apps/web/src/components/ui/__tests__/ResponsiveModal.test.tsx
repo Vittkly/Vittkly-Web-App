@@ -75,8 +75,40 @@ describe("ResponsiveModal — VIT-48", () => {
     fireEvent.keyDown(document, { key: "Escape" });
     expect(onClose).toHaveBeenCalledTimes(2);
 
-    fireEvent.click(screen.getByRole("dialog"));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.mouseDown(dialog);
+    fireEvent.click(dialog);
     expect(onClose).toHaveBeenCalledTimes(3);
+  });
+
+  it("NO cierra el modal si mousedown inicia dentro del panel y click termina en el backdrop", () => {
+    const onClose = vi.fn();
+    render(
+      <ResponsiveModal
+        isOpen
+        onClose={onClose}
+        title="Modal con input"
+        titleId="drag-select-title"
+      >
+        <input
+          type="text"
+          aria-label="Dirección"
+          defaultValue="Av. Larco 123"
+        />
+      </ResponsiveModal>,
+    );
+
+    const input = screen.getByLabelText("Dirección");
+    const dialog = screen.getByRole("dialog");
+
+    fireEvent.mouseDown(input);
+    fireEvent.click(dialog);
+    expect(onClose).not.toHaveBeenCalled();
+
+    // Un clic legítimo completo en el backdrop sí cierra
+    fireEvent.mouseDown(dialog);
+    fireEvent.click(dialog);
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it("respeta disableClose bloqueando X, Escape y backdrop", () => {

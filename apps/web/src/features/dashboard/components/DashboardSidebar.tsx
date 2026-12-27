@@ -759,7 +759,7 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
                   )}
                   {hasModule("clientes") && (
                     <Link
-                      href="/dashboard/clientes"
+                      href="/dashboard/clientes?nuevo=1"
                       onClick={() => setShowCrearMenu(false)}
                       className="text-ink hover:bg-surface-sunken flex min-h-8 items-center justify-between gap-2 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors"
                     >
@@ -769,9 +769,6 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
                           strokeWidth={1.75}
                         />
                         <span className="truncate">Cliente</span>
-                      </span>
-                      <span className="border-line bg-surface-raised text-ink-muted shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-bold">
-                        Pronto
                       </span>
                     </Link>
                   )}

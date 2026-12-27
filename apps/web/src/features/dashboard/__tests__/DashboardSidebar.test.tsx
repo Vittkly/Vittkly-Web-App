@@ -497,10 +497,16 @@ describe("DashboardSidebar", () => {
     fireEvent.keyDown(document, { key: "c", ctrlKey: true });
     expect(crearBtn).toHaveAttribute("aria-expanded", "false");
 
-    // 'c' fuera de input sí abre + Crear y muestra pills Pronto
+    // 'c' fuera de input sí abre + Crear; Cliente ya no tiene pill Pronto y apunta a ?nuevo=1
     fireEvent.keyDown(document, { key: "c" });
     expect(crearBtn).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getAllByText("Pronto").length).toBeGreaterThanOrEqual(2);
+    const clienteCrearLink = screen.getByRole("link", { name: "Cliente" });
+    expect(clienteCrearLink).toHaveAttribute(
+      "href",
+      "/dashboard/clientes?nuevo=1",
+    );
+    expect(clienteCrearLink).not.toHaveTextContent("Pronto");
+    expect(screen.getAllByText("Pronto").length).toBeGreaterThanOrEqual(1);
 
     // Dropdown TUS EMPRESAS con >5 empresas muestra buscador y roleName
     fireEvent.click(screen.getByRole("button", { name: "Cambiar de empresa" }));
