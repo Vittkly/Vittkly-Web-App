@@ -208,3 +208,14 @@ Quien paga. Una cuenta tiene una suscripción y una o varias empresas.
 | `creado_por`      | `uuid`        | Nullable    |
 | `actualizado_en`  | `timestamptz` |             |
 | `actualizado_por` | `uuid`        | Nullable    |
+
+---
+
+## Etapa 1 · Clientes, B2B, Tarifario, Cotizaciones y Trabajos (VIT-104)
+
+El diagrama Entidad-Relación actualizado, el detalle de columnas, los índices de unicidad/búsqueda y la matriz completa de políticas RLS (`ENABLE + FORCE ROW LEVEL SECURITY`) de las tablas de la Etapa 1 se encuentran documentados en:
+
+- [`docs/database/esquema_etapa1_erd.md`](../docs/database/esquema_etapa1_erd.md)
+- Migración fuente: [`supabase/migrations/20261226000100_VIT-104_tablas_base_etapa1.sql`](./migrations/20261226000100_VIT-104_tablas_base_etapa1.sql)
+
+Tablas cubiertas: `clientes`, `clientes_configuracion`, `cliente_telefonos`, `cliente_correos`, `cliente_direcciones`, `cliente_sedes`, `contratos`, `servicios_tarifario`, `cotizaciones`, `cotizacion_items`, `ordenes_trabajo`, `plantillas_formulario`, `respuestas_formulario`, `evidencias_orden` y `registros_tiempo`.

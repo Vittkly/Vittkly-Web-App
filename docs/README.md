@@ -15,6 +15,7 @@ Este directorio centraliza la documentación arquitectónica, ADRs, especificaci
 
 - [Registro de Decisiones de Arquitectura (ADRs)](./architecture/adr/)
 - [Ingeniería Inversa y Mapa de la Demo](./architecture/ingenieria-inversa-demo.md)
+- [Diagrama de Tablas y Seguridad RLS — Etapa 1 (VIT-104)](./database/esquema_etapa1_erd.md)
 - [Base de Datos & Propuesta 010](./database/propuesta_010_operaciones_campo.md)
 - [Diccionario de Datos Supabase](../supabase/supabase.md)
 - [Sistema de Diseño Web](./design/sistema-diseno-web.md)

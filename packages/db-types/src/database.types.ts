@@ -4,7 +4,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: '14.18';
+    PostgrestVersion: '17.1';
   };
   graphql_public: {
     Tables: {
@@ -221,26 +221,389 @@ export type Database = {
           },
         ];
       };
+      cliente_correos: {
+        Row: {
+          actualizado_en: string;
+          actualizado_por: string | null;
+          cliente_id: string;
+          correo: string;
+          correo_normalizado: string | null;
+          creado_en: string;
+          creado_por: string | null;
+          eliminado_en: string | null;
+          eliminado_por: string | null;
+          empresa_id: string;
+          es_principal: boolean;
+          etiqueta_contacto: string | null;
+          id: string;
+          tipo: string;
+          usos: string[];
+        };
+        ComputedFields: never;
+        Insert: {
+          actualizado_en?: string;
+          actualizado_por?: string | null;
+          cliente_id: string;
+          correo: string;
+          correo_normalizado?: never;
+          creado_en?: string;
+          creado_por?: string | null;
+          eliminado_en?: string | null;
+          eliminado_por?: string | null;
+          empresa_id: string;
+          es_principal?: boolean;
+          etiqueta_contacto?: string | null;
+          id?: string;
+          tipo?: string;
+          usos?: string[];
+        };
+        Update: {
+          actualizado_en?: string;
+          actualizado_por?: string | null;
+          cliente_id?: string;
+          correo?: string;
+          correo_normalizado?: never;
+          creado_en?: string;
+          creado_por?: string | null;
+          eliminado_en?: string | null;
+          eliminado_por?: string | null;
+          empresa_id?: string;
+          es_principal?: boolean;
+          etiqueta_contacto?: string | null;
+          id?: string;
+          tipo?: string;
+          usos?: string[];
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'cliente_correos_cliente_id_fkey';
+            columns: ['cliente_id'];
+            isOneToOne: false;
+            referencedRelation: 'clientes';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'cliente_correos_eliminado_por_fkey';
+            columns: ['eliminado_por'];
+            isOneToOne: false;
+            referencedRelation: 'usuarios';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'cliente_correos_empresa_id_fkey';
+            columns: ['empresa_id'];
+            isOneToOne: false;
+            referencedRelation: 'empresas';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      cliente_direcciones: {
+        Row: {
+          actualizado_en: string;
+          actualizado_por: string | null;
+          anillo_cobertura: string | null;
+          cliente_id: string;
+          creado_en: string;
+          creado_por: string | null;
+          departamento: string | null;
+          direccion: string;
+          distrito: string | null;
+          eliminado_en: string | null;
+          eliminado_por: string | null;
+          empresa_id: string;
+          es_principal: boolean;
+          id: string;
+          latitud: number | null;
+          longitud: number | null;
+          provincia: string | null;
+          referencia: string | null;
+          tipo: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          actualizado_en?: string;
+          actualizado_por?: string | null;
+          anillo_cobertura?: string | null;
+          cliente_id: string;
+          creado_en?: string;
+          creado_por?: string | null;
+          departamento?: string | null;
+          direccion: string;
+          distrito?: string | null;
+          eliminado_en?: string | null;
+          eliminado_por?: string | null;
+          empresa_id: string;
+          es_principal?: boolean;
+          id?: string;
+          latitud?: number | null;
+          longitud?: number | null;
+          provincia?: string | null;
+          referencia?: string | null;
+          tipo?: string;
+        };
+        Update: {
+          actualizado_en?: string;
+          actualizado_por?: string | null;
+          anillo_cobertura?: string | null;
+          cliente_id?: string;
+          creado_en?: string;
+          creado_por?: string | null;
+          departamento?: string | null;
+          direccion?: string;
+          distrito?: string | null;
+          eliminado_en?: string | null;
+          eliminado_por?: string | null;
+          empresa_id?: string;
+          es_principal?: boolean;
+          id?: string;
+          latitud?: number | null;
+          longitud?: number | null;
+          provincia?: string | null;
+          referencia?: string | null;
+          tipo?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'cliente_direcciones_cliente_id_fkey';
+            columns: ['cliente_id'];
+            isOneToOne: false;
+            referencedRelation: 'clientes';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'cliente_direcciones_eliminado_por_fkey';
+            columns: ['eliminado_por'];
+            isOneToOne: false;
+            referencedRelation: 'usuarios';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'cliente_direcciones_empresa_id_fkey';
+            columns: ['empresa_id'];
+            isOneToOne: false;
+            referencedRelation: 'empresas';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      cliente_sedes: {
+        Row: {
+          activa: boolean;
+          actualizado_en: string;
+          actualizado_por: string | null;
+          anillo_cobertura: string | null;
+          cliente_id: string;
+          codigo: string | null;
+          contacto_correo: string | null;
+          contacto_nombre: string | null;
+          contacto_telefono: string | null;
+          creado_en: string;
+          creado_por: string | null;
+          direccion: string | null;
+          direccion_id: string | null;
+          distrito: string | null;
+          eliminado_en: string | null;
+          eliminado_por: string | null;
+          empresa_id: string;
+          id: string;
+          latitud: number | null;
+          longitud: number | null;
+          nombre: string;
+          notas: string | null;
+          referencia: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          activa?: boolean;
+          actualizado_en?: string;
+          actualizado_por?: string | null;
+          anillo_cobertura?: string | null;
+          cliente_id: string;
+          codigo?: string | null;
+          contacto_correo?: string | null;
+          contacto_nombre?: string | null;
+          contacto_telefono?: string | null;
+          creado_en?: string;
+          creado_por?: string | null;
+          direccion?: string | null;
+          direccion_id?: string | null;
+          distrito?: string | null;
+          eliminado_en?: string | null;
+          eliminado_por?: string | null;
+          empresa_id: string;
+          id?: string;
+          latitud?: number | null;
+          longitud?: number | null;
+          nombre: string;
+          notas?: string | null;
+          referencia?: string | null;
+        };
+        Update: {
+          activa?: boolean;
+          actualizado_en?: string;
+          actualizado_por?: string | null;
+          anillo_cobertura?: string | null;
+          cliente_id?: string;
+          codigo?: string | null;
+          contacto_correo?: string | null;
+          contacto_nombre?: string | null;
+          contacto_telefono?: string | null;
+          creado_en?: string;
+          creado_por?: string | null;
+          direccion?: string | null;
+          direccion_id?: string | null;
+          distrito?: string | null;
+          eliminado_en?: string | null;
+          eliminado_por?: string | null;
+          empresa_id?: string;
+          id?: string;
+          latitud?: number | null;
+          longitud?: number | null;
+          nombre?: string;
+          notas?: string | null;
+          referencia?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'cliente_sedes_cliente_id_fkey';
+            columns: ['cliente_id'];
+            isOneToOne: false;
+            referencedRelation: 'clientes';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'cliente_sedes_direccion_id_fkey';
+            columns: ['direccion_id'];
+            isOneToOne: false;
+            referencedRelation: 'cliente_direcciones';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'cliente_sedes_eliminado_por_fkey';
+            columns: ['eliminado_por'];
+            isOneToOne: false;
+            referencedRelation: 'usuarios';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'cliente_sedes_empresa_id_fkey';
+            columns: ['empresa_id'];
+            isOneToOne: false;
+            referencedRelation: 'empresas';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      cliente_telefonos: {
+        Row: {
+          actualizado_en: string;
+          actualizado_por: string | null;
+          cliente_id: string;
+          creado_en: string;
+          creado_por: string | null;
+          eliminado_en: string | null;
+          eliminado_por: string | null;
+          empresa_id: string;
+          es_principal: boolean;
+          etiqueta_contacto: string | null;
+          id: string;
+          numero: string;
+          numero_digitos: string | null;
+          tipo: string;
+          usos: string[];
+        };
+        ComputedFields: never;
+        Insert: {
+          actualizado_en?: string;
+          actualizado_por?: string | null;
+          cliente_id: string;
+          creado_en?: string;
+          creado_por?: string | null;
+          eliminado_en?: string | null;
+          eliminado_por?: string | null;
+          empresa_id: string;
+          es_principal?: boolean;
+          etiqueta_contacto?: string | null;
+          id?: string;
+          numero: string;
+          numero_digitos?: never;
+          tipo?: string;
+          usos?: string[];
+        };
+        Update: {
+          actualizado_en?: string;
+          actualizado_por?: string | null;
+          cliente_id?: string;
+          creado_en?: string;
+          creado_por?: string | null;
+          eliminado_en?: string | null;
+          eliminado_por?: string | null;
+          empresa_id?: string;
+          es_principal?: boolean;
+          etiqueta_contacto?: string | null;
+          id?: string;
+          numero?: string;
+          numero_digitos?: never;
+          tipo?: string;
+          usos?: string[];
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'cliente_telefonos_cliente_id_fkey';
+            columns: ['cliente_id'];
+            isOneToOne: false;
+            referencedRelation: 'clientes';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'cliente_telefonos_eliminado_por_fkey';
+            columns: ['eliminado_por'];
+            isOneToOne: false;
+            referencedRelation: 'usuarios';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'cliente_telefonos_empresa_id_fkey';
+            columns: ['empresa_id'];
+            isOneToOne: false;
+            referencedRelation: 'empresas';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       clientes: {
         Row: {
           activo: boolean;
           actualizado_en: string;
           actualizado_por: string | null;
+          apellidos: string | null;
+          campos_personalizados: NonNullable<Json>;
           correo: string | null;
           creado_en: string;
           creado_por: string | null;
           direccion: string | null;
           distrito: string | null;
           documento_numero: string | null;
+          documento_numero_normalizado: string | null;
           documento_tipo: string | null;
+          eliminado_en: string | null;
+          eliminado_por: string | null;
           empresa_id: string;
           id: string;
           latitud: number | null;
           longitud: number | null;
+          nombre_comercial: string | null;
           nombre_completo: string;
+          nombres: string | null;
           notas: string | null;
+          origen: string | null;
+          razon_social: string | null;
           referencia: string | null;
+          segmento_calculado: string;
+          segmento_manual: string | null;
           telefono: string | null;
+          texto_busqueda: string | null;
           tipo_persona: string;
         };
         ComputedFields: never;
@@ -248,50 +611,496 @@ export type Database = {
           activo?: boolean;
           actualizado_en?: string;
           actualizado_por?: string | null;
+          apellidos?: string | null;
+          campos_personalizados?: NonNullable<Json>;
           correo?: string | null;
           creado_en?: string;
           creado_por?: string | null;
           direccion?: string | null;
           distrito?: string | null;
           documento_numero?: string | null;
+          documento_numero_normalizado?: never;
           documento_tipo?: string | null;
+          eliminado_en?: string | null;
+          eliminado_por?: string | null;
           empresa_id: string;
           id?: string;
           latitud?: number | null;
           longitud?: number | null;
+          nombre_comercial?: string | null;
           nombre_completo: string;
+          nombres?: string | null;
           notas?: string | null;
+          origen?: string | null;
+          razon_social?: string | null;
           referencia?: string | null;
+          segmento_calculado?: string;
+          segmento_manual?: string | null;
           telefono?: string | null;
+          texto_busqueda?: never;
           tipo_persona?: string;
         };
         Update: {
           activo?: boolean;
           actualizado_en?: string;
           actualizado_por?: string | null;
+          apellidos?: string | null;
+          campos_personalizados?: NonNullable<Json>;
           correo?: string | null;
           creado_en?: string;
           creado_por?: string | null;
           direccion?: string | null;
           distrito?: string | null;
           documento_numero?: string | null;
+          documento_numero_normalizado?: never;
           documento_tipo?: string | null;
+          eliminado_en?: string | null;
+          eliminado_por?: string | null;
           empresa_id?: string;
           id?: string;
           latitud?: number | null;
           longitud?: number | null;
+          nombre_comercial?: string | null;
           nombre_completo?: string;
+          nombres?: string | null;
           notas?: string | null;
+          origen?: string | null;
+          razon_social?: string | null;
           referencia?: string | null;
+          segmento_calculado?: string;
+          segmento_manual?: string | null;
           telefono?: string | null;
+          texto_busqueda?: never;
           tipo_persona?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: 'clientes_eliminado_por_fkey';
+            columns: ['eliminado_por'];
+            isOneToOne: false;
+            referencedRelation: 'usuarios';
+            referencedColumns: ['id'];
+          },
           {
             foreignKeyName: 'clientes_empresa_id_fkey';
             columns: ['empresa_id'];
             isOneToOne: false;
             referencedRelation: 'empresas';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      clientes_configuracion: {
+        Row: {
+          actualizado_en: string;
+          actualizado_por: string | null;
+          anillos_cobertura: NonNullable<Json>;
+          campos_personalizados: NonNullable<Json>;
+          creado_en: string;
+          creado_por: string | null;
+          eliminado_en: string | null;
+          eliminado_por: string | null;
+          empresa_id: string;
+          id: string;
+          origenes_cliente: NonNullable<Json>;
+          tipos_correo: NonNullable<Json>;
+          tipos_direccion: NonNullable<Json>;
+          tipos_documento: NonNullable<Json>;
+          tipos_telefono: NonNullable<Json>;
+          umbrales_segmentos: NonNullable<Json>;
+        };
+        ComputedFields: never;
+        Insert: {
+          actualizado_en?: string;
+          actualizado_por?: string | null;
+          anillos_cobertura?: NonNullable<Json>;
+          campos_personalizados?: NonNullable<Json>;
+          creado_en?: string;
+          creado_por?: string | null;
+          eliminado_en?: string | null;
+          eliminado_por?: string | null;
+          empresa_id: string;
+          id?: string;
+          origenes_cliente?: NonNullable<Json>;
+          tipos_correo?: NonNullable<Json>;
+          tipos_direccion?: NonNullable<Json>;
+          tipos_documento?: NonNullable<Json>;
+          tipos_telefono?: NonNullable<Json>;
+          umbrales_segmentos?: NonNullable<Json>;
+        };
+        Update: {
+          actualizado_en?: string;
+          actualizado_por?: string | null;
+          anillos_cobertura?: NonNullable<Json>;
+          campos_personalizados?: NonNullable<Json>;
+          creado_en?: string;
+          creado_por?: string | null;
+          eliminado_en?: string | null;
+          eliminado_por?: string | null;
+          empresa_id?: string;
+          id?: string;
+          origenes_cliente?: NonNullable<Json>;
+          tipos_correo?: NonNullable<Json>;
+          tipos_direccion?: NonNullable<Json>;
+          tipos_documento?: NonNullable<Json>;
+          tipos_telefono?: NonNullable<Json>;
+          umbrales_segmentos?: NonNullable<Json>;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'clientes_configuracion_eliminado_por_fkey';
+            columns: ['eliminado_por'];
+            isOneToOne: false;
+            referencedRelation: 'usuarios';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'clientes_configuracion_empresa_id_fkey';
+            columns: ['empresa_id'];
+            isOneToOne: false;
+            referencedRelation: 'empresas';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      contratos: {
+        Row: {
+          actualizado_en: string;
+          actualizado_por: string | null;
+          cliente_id: string;
+          codigo: string;
+          condiciones: string | null;
+          creado_en: string;
+          creado_por: string | null;
+          eliminado_en: string | null;
+          eliminado_por: string | null;
+          empresa_id: string;
+          estado: string;
+          fecha_fin: string | null;
+          fecha_inicio: string | null;
+          frecuencia: string | null;
+          id: string;
+          modelo_operacion: string;
+          moneda: string;
+          monto_mensual: number;
+          nombre: string;
+          notas: string | null;
+          sede_id: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          actualizado_en?: string;
+          actualizado_por?: string | null;
+          cliente_id: string;
+          codigo: string;
+          condiciones?: string | null;
+          creado_en?: string;
+          creado_por?: string | null;
+          eliminado_en?: string | null;
+          eliminado_por?: string | null;
+          empresa_id: string;
+          estado?: string;
+          fecha_fin?: string | null;
+          fecha_inicio?: string | null;
+          frecuencia?: string | null;
+          id?: string;
+          modelo_operacion?: string;
+          moneda?: string;
+          monto_mensual?: number;
+          nombre: string;
+          notas?: string | null;
+          sede_id?: string | null;
+        };
+        Update: {
+          actualizado_en?: string;
+          actualizado_por?: string | null;
+          cliente_id?: string;
+          codigo?: string;
+          condiciones?: string | null;
+          creado_en?: string;
+          creado_por?: string | null;
+          eliminado_en?: string | null;
+          eliminado_por?: string | null;
+          empresa_id?: string;
+          estado?: string;
+          fecha_fin?: string | null;
+          fecha_inicio?: string | null;
+          frecuencia?: string | null;
+          id?: string;
+          modelo_operacion?: string;
+          moneda?: string;
+          monto_mensual?: number;
+          nombre?: string;
+          notas?: string | null;
+          sede_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'contratos_cliente_id_fkey';
+            columns: ['cliente_id'];
+            isOneToOne: false;
+            referencedRelation: 'clientes';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'contratos_eliminado_por_fkey';
+            columns: ['eliminado_por'];
+            isOneToOne: false;
+            referencedRelation: 'usuarios';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'contratos_empresa_id_fkey';
+            columns: ['empresa_id'];
+            isOneToOne: false;
+            referencedRelation: 'empresas';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'contratos_sede_id_fkey';
+            columns: ['sede_id'];
+            isOneToOne: false;
+            referencedRelation: 'cliente_sedes';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      cotizacion_items: {
+        Row: {
+          actualizado_en: string;
+          actualizado_por: string | null;
+          cantidad: number;
+          cotizacion_id: string;
+          creado_en: string;
+          creado_por: string | null;
+          descripcion: string;
+          descuento: number;
+          eliminado_en: string | null;
+          eliminado_por: string | null;
+          empresa_id: string;
+          id: string;
+          notas: string | null;
+          orden: number;
+          precio_unitario: number;
+          servicio_id: string | null;
+          subtotal: number;
+          unidad_medida: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          actualizado_en?: string;
+          actualizado_por?: string | null;
+          cantidad?: number;
+          cotizacion_id: string;
+          creado_en?: string;
+          creado_por?: string | null;
+          descripcion: string;
+          descuento?: number;
+          eliminado_en?: string | null;
+          eliminado_por?: string | null;
+          empresa_id: string;
+          id?: string;
+          notas?: string | null;
+          orden?: number;
+          precio_unitario?: number;
+          servicio_id?: string | null;
+          subtotal?: number;
+          unidad_medida?: string;
+        };
+        Update: {
+          actualizado_en?: string;
+          actualizado_por?: string | null;
+          cantidad?: number;
+          cotizacion_id?: string;
+          creado_en?: string;
+          creado_por?: string | null;
+          descripcion?: string;
+          descuento?: number;
+          eliminado_en?: string | null;
+          eliminado_por?: string | null;
+          empresa_id?: string;
+          id?: string;
+          notas?: string | null;
+          orden?: number;
+          precio_unitario?: number;
+          servicio_id?: string | null;
+          subtotal?: number;
+          unidad_medida?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'cotizacion_items_cotizacion_id_fkey';
+            columns: ['cotizacion_id'];
+            isOneToOne: false;
+            referencedRelation: 'cotizaciones';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'cotizacion_items_eliminado_por_fkey';
+            columns: ['eliminado_por'];
+            isOneToOne: false;
+            referencedRelation: 'usuarios';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'cotizacion_items_empresa_id_fkey';
+            columns: ['empresa_id'];
+            isOneToOne: false;
+            referencedRelation: 'empresas';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'cotizacion_items_servicio_id_fkey';
+            columns: ['servicio_id'];
+            isOneToOne: false;
+            referencedRelation: 'servicios_tarifario';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      cotizaciones: {
+        Row: {
+          actualizado_en: string;
+          actualizado_por: string | null;
+          aprobada_en: string | null;
+          cliente_id: string;
+          codigo: string;
+          condiciones_comerciales: string | null;
+          contrato_id: string | null;
+          creado_en: string;
+          creado_por: string | null;
+          descuento: number;
+          direccion_id: string | null;
+          eliminado_en: string | null;
+          eliminado_por: string | null;
+          empresa_id: string;
+          estado: string;
+          fecha_emision: string;
+          id: string;
+          igv: number;
+          incluye_igv: boolean;
+          modelo_operacion: string;
+          moneda: string;
+          notas_cliente: string | null;
+          notas_internas: string | null;
+          sede_id: string | null;
+          subtotal: number;
+          titulo: string | null;
+          total: number;
+          valido_hasta: string | null;
+          vendedor_id: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          actualizado_en?: string;
+          actualizado_por?: string | null;
+          aprobada_en?: string | null;
+          cliente_id: string;
+          codigo: string;
+          condiciones_comerciales?: string | null;
+          contrato_id?: string | null;
+          creado_en?: string;
+          creado_por?: string | null;
+          descuento?: number;
+          direccion_id?: string | null;
+          eliminado_en?: string | null;
+          eliminado_por?: string | null;
+          empresa_id: string;
+          estado?: string;
+          fecha_emision?: string;
+          id?: string;
+          igv?: number;
+          incluye_igv?: boolean;
+          modelo_operacion?: string;
+          moneda?: string;
+          notas_cliente?: string | null;
+          notas_internas?: string | null;
+          sede_id?: string | null;
+          subtotal?: number;
+          titulo?: string | null;
+          total?: number;
+          valido_hasta?: string | null;
+          vendedor_id?: string | null;
+        };
+        Update: {
+          actualizado_en?: string;
+          actualizado_por?: string | null;
+          aprobada_en?: string | null;
+          cliente_id?: string;
+          codigo?: string;
+          condiciones_comerciales?: string | null;
+          contrato_id?: string | null;
+          creado_en?: string;
+          creado_por?: string | null;
+          descuento?: number;
+          direccion_id?: string | null;
+          eliminado_en?: string | null;
+          eliminado_por?: string | null;
+          empresa_id?: string;
+          estado?: string;
+          fecha_emision?: string;
+          id?: string;
+          igv?: number;
+          incluye_igv?: boolean;
+          modelo_operacion?: string;
+          moneda?: string;
+          notas_cliente?: string | null;
+          notas_internas?: string | null;
+          sede_id?: string | null;
+          subtotal?: number;
+          titulo?: string | null;
+          total?: number;
+          valido_hasta?: string | null;
+          vendedor_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'cotizaciones_cliente_id_fkey';
+            columns: ['cliente_id'];
+            isOneToOne: false;
+            referencedRelation: 'clientes';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'cotizaciones_contrato_id_fkey';
+            columns: ['contrato_id'];
+            isOneToOne: false;
+            referencedRelation: 'contratos';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'cotizaciones_direccion_id_fkey';
+            columns: ['direccion_id'];
+            isOneToOne: false;
+            referencedRelation: 'cliente_direcciones';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'cotizaciones_eliminado_por_fkey';
+            columns: ['eliminado_por'];
+            isOneToOne: false;
+            referencedRelation: 'usuarios';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'cotizaciones_empresa_id_fkey';
+            columns: ['empresa_id'];
+            isOneToOne: false;
+            referencedRelation: 'empresas';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'cotizaciones_sede_id_fkey';
+            columns: ['sede_id'];
+            isOneToOne: false;
+            referencedRelation: 'cliente_sedes';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'cotizaciones_vendedor_id_fkey';
+            columns: ['vendedor_id'];
+            isOneToOne: false;
+            referencedRelation: 'usuarios';
             referencedColumns: ['id'];
           },
         ];
@@ -393,7 +1202,9 @@ export type Database = {
           creado_en: string;
           creado_por: string | null;
           cuenta_id: string;
+          departamento: string | null;
           direccion: string | null;
+          distrito: string | null;
           eliminado_en: string | null;
           icono_menu_ruta: string | null;
           id: string;
@@ -402,6 +1213,7 @@ export type Database = {
           moneda: string;
           nombre_comercial: string | null;
           pais: string;
+          provincia: string | null;
           razon_social: string;
           rubro: string | null;
           ruc: string | null;
@@ -417,7 +1229,9 @@ export type Database = {
           creado_en?: string;
           creado_por?: string | null;
           cuenta_id: string;
+          departamento?: string | null;
           direccion?: string | null;
+          distrito?: string | null;
           eliminado_en?: string | null;
           icono_menu_ruta?: string | null;
           id?: string;
@@ -426,6 +1240,7 @@ export type Database = {
           moneda?: string;
           nombre_comercial?: string | null;
           pais?: string;
+          provincia?: string | null;
           razon_social: string;
           rubro?: string | null;
           ruc?: string | null;
@@ -440,7 +1255,9 @@ export type Database = {
           creado_en?: string;
           creado_por?: string | null;
           cuenta_id?: string;
+          departamento?: string | null;
           direccion?: string | null;
+          distrito?: string | null;
           eliminado_en?: string | null;
           icono_menu_ruta?: string | null;
           id?: string;
@@ -449,6 +1266,7 @@ export type Database = {
           moneda?: string;
           nombre_comercial?: string | null;
           pais?: string;
+          provincia?: string | null;
           razon_social?: string;
           rubro?: string | null;
           ruc?: string | null;
@@ -468,6 +1286,8 @@ export type Database = {
         Row: {
           creado_en: string;
           creado_por: string | null;
+          eliminado_en: string | null;
+          eliminado_por: string | null;
           empresa_id: string;
           id: string;
           item_codigo: string | null;
@@ -481,6 +1301,8 @@ export type Database = {
         Insert: {
           creado_en?: string;
           creado_por?: string | null;
+          eliminado_en?: string | null;
+          eliminado_por?: string | null;
           empresa_id: string;
           id?: string;
           item_codigo?: string | null;
@@ -493,6 +1315,8 @@ export type Database = {
         Update: {
           creado_en?: string;
           creado_por?: string | null;
+          eliminado_en?: string | null;
+          eliminado_por?: string | null;
           empresa_id?: string;
           id?: string;
           item_codigo?: string | null;
@@ -503,6 +1327,13 @@ export type Database = {
           usuario_id?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: 'evidencias_orden_eliminado_por_fkey';
+            columns: ['eliminado_por'];
+            isOneToOne: false;
+            referencedRelation: 'usuarios';
+            referencedColumns: ['id'];
+          },
           {
             foreignKeyName: 'evidencias_orden_empresa_id_fkey';
             columns: ['empresa_id'];
@@ -821,12 +1652,17 @@ export type Database = {
           cliente_id: string;
           codigo: string;
           completado_en: string | null;
+          contrato_id: string | null;
+          cotizacion_id: string | null;
           creado_en: string;
           creado_por: string | null;
           descripcion: string | null;
+          direccion_id: string | null;
           direccion_servicio: string | null;
           distrito: string | null;
           duracion_estimada_min: number;
+          eliminado_en: string | null;
+          eliminado_por: string | null;
           empresa_id: string;
           en_ruta_eta_min: number | null;
           estado: string;
@@ -840,10 +1676,12 @@ export type Database = {
           latitud: number | null;
           longitud: number | null;
           metodo_pago: string;
+          modelo_operacion: string;
           moneda: string;
           monto_total: number;
           observacion_validacion: string | null;
           pagado_en: string | null;
+          sede_id: string | null;
           tecnico_id: string | null;
           tipo: string;
           titulo: string;
@@ -857,12 +1695,17 @@ export type Database = {
           cliente_id: string;
           codigo: string;
           completado_en?: string | null;
+          contrato_id?: string | null;
+          cotizacion_id?: string | null;
           creado_en?: string;
           creado_por?: string | null;
           descripcion?: string | null;
+          direccion_id?: string | null;
           direccion_servicio?: string | null;
           distrito?: string | null;
           duracion_estimada_min?: number;
+          eliminado_en?: string | null;
+          eliminado_por?: string | null;
           empresa_id: string;
           en_ruta_eta_min?: number | null;
           estado?: string;
@@ -876,10 +1719,12 @@ export type Database = {
           latitud?: number | null;
           longitud?: number | null;
           metodo_pago?: string;
+          modelo_operacion?: string;
           moneda?: string;
           monto_total?: number;
           observacion_validacion?: string | null;
           pagado_en?: string | null;
+          sede_id?: string | null;
           tecnico_id?: string | null;
           tipo?: string;
           titulo: string;
@@ -892,12 +1737,17 @@ export type Database = {
           cliente_id?: string;
           codigo?: string;
           completado_en?: string | null;
+          contrato_id?: string | null;
+          cotizacion_id?: string | null;
           creado_en?: string;
           creado_por?: string | null;
           descripcion?: string | null;
+          direccion_id?: string | null;
           direccion_servicio?: string | null;
           distrito?: string | null;
           duracion_estimada_min?: number;
+          eliminado_en?: string | null;
+          eliminado_por?: string | null;
           empresa_id?: string;
           en_ruta_eta_min?: number | null;
           estado?: string;
@@ -911,10 +1761,12 @@ export type Database = {
           latitud?: number | null;
           longitud?: number | null;
           metodo_pago?: string;
+          modelo_operacion?: string;
           moneda?: string;
           monto_total?: number;
           observacion_validacion?: string | null;
           pagado_en?: string | null;
+          sede_id?: string | null;
           tecnico_id?: string | null;
           tipo?: string;
           titulo?: string;
@@ -930,10 +1782,45 @@ export type Database = {
             referencedColumns: ['id'];
           },
           {
+            foreignKeyName: 'ordenes_trabajo_contrato_id_fkey';
+            columns: ['contrato_id'];
+            isOneToOne: false;
+            referencedRelation: 'contratos';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'ordenes_trabajo_cotizacion_id_fkey';
+            columns: ['cotizacion_id'];
+            isOneToOne: false;
+            referencedRelation: 'cotizaciones';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'ordenes_trabajo_direccion_id_fkey';
+            columns: ['direccion_id'];
+            isOneToOne: false;
+            referencedRelation: 'cliente_direcciones';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'ordenes_trabajo_eliminado_por_fkey';
+            columns: ['eliminado_por'];
+            isOneToOne: false;
+            referencedRelation: 'usuarios';
+            referencedColumns: ['id'];
+          },
+          {
             foreignKeyName: 'ordenes_trabajo_empresa_id_fkey';
             columns: ['empresa_id'];
             isOneToOne: false;
             referencedRelation: 'empresas';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'ordenes_trabajo_sede_id_fkey';
+            columns: ['sede_id'];
+            isOneToOne: false;
+            referencedRelation: 'cliente_sedes';
             referencedColumns: ['id'];
           },
           {
@@ -1183,6 +2070,8 @@ export type Database = {
           creado_en: string;
           creado_por: string | null;
           descripcion: string | null;
+          eliminado_en: string | null;
+          eliminado_por: string | null;
           empresa_id: string;
           es_predeterminada: boolean;
           esquema_campos: NonNullable<Json>;
@@ -1200,6 +2089,8 @@ export type Database = {
           creado_en?: string;
           creado_por?: string | null;
           descripcion?: string | null;
+          eliminado_en?: string | null;
+          eliminado_por?: string | null;
           empresa_id: string;
           es_predeterminada?: boolean;
           esquema_campos?: NonNullable<Json>;
@@ -1216,6 +2107,8 @@ export type Database = {
           creado_en?: string;
           creado_por?: string | null;
           descripcion?: string | null;
+          eliminado_en?: string | null;
+          eliminado_por?: string | null;
           empresa_id?: string;
           es_predeterminada?: boolean;
           esquema_campos?: NonNullable<Json>;
@@ -1225,6 +2118,13 @@ export type Database = {
           version?: number;
         };
         Relationships: [
+          {
+            foreignKeyName: 'plantillas_formulario_eliminado_por_fkey';
+            columns: ['eliminado_por'];
+            isOneToOne: false;
+            referencedRelation: 'usuarios';
+            referencedColumns: ['id'];
+          },
           {
             foreignKeyName: 'plantillas_formulario_empresa_id_fkey';
             columns: ['empresa_id'];
@@ -1271,6 +2171,8 @@ export type Database = {
           creado_en: string;
           creado_por: string | null;
           duracion_segundos: number | null;
+          eliminado_en: string | null;
+          eliminado_por: string | null;
           empresa_id: string;
           finalizado_en: string | null;
           id: string;
@@ -1287,6 +2189,8 @@ export type Database = {
           creado_en?: string;
           creado_por?: string | null;
           duracion_segundos?: number | null;
+          eliminado_en?: string | null;
+          eliminado_por?: string | null;
           empresa_id: string;
           finalizado_en?: string | null;
           id?: string;
@@ -1302,6 +2206,8 @@ export type Database = {
           creado_en?: string;
           creado_por?: string | null;
           duracion_segundos?: number | null;
+          eliminado_en?: string | null;
+          eliminado_por?: string | null;
           empresa_id?: string;
           finalizado_en?: string | null;
           id?: string;
@@ -1312,6 +2218,13 @@ export type Database = {
           usuario_id?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: 'registros_tiempo_eliminado_por_fkey';
+            columns: ['eliminado_por'];
+            isOneToOne: false;
+            referencedRelation: 'usuarios';
+            referencedColumns: ['id'];
+          },
           {
             foreignKeyName: 'registros_tiempo_empresa_id_fkey';
             columns: ['empresa_id'];
@@ -1343,6 +2256,8 @@ export type Database = {
           completado_en: string | null;
           creado_en: string;
           creado_por: string | null;
+          eliminado_en: string | null;
+          eliminado_por: string | null;
           empresa_id: string;
           encuesta_omitida: boolean;
           estado: string;
@@ -1367,6 +2282,8 @@ export type Database = {
           completado_en?: string | null;
           creado_en?: string;
           creado_por?: string | null;
+          eliminado_en?: string | null;
+          eliminado_por?: string | null;
           empresa_id: string;
           encuesta_omitida?: boolean;
           estado?: string;
@@ -1390,6 +2307,8 @@ export type Database = {
           completado_en?: string | null;
           creado_en?: string;
           creado_por?: string | null;
+          eliminado_en?: string | null;
+          eliminado_por?: string | null;
           empresa_id?: string;
           encuesta_omitida?: boolean;
           estado?: string;
@@ -1407,6 +2326,13 @@ export type Database = {
           usuario_id?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: 'respuestas_formulario_eliminado_por_fkey';
+            columns: ['eliminado_por'];
+            isOneToOne: false;
+            referencedRelation: 'usuarios';
+            referencedColumns: ['id'];
+          },
           {
             foreignKeyName: 'respuestas_formulario_empresa_id_fkey';
             columns: ['empresa_id'];
@@ -1433,6 +2359,94 @@ export type Database = {
             columns: ['usuario_id'];
             isOneToOne: false;
             referencedRelation: 'usuarios';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      servicios_tarifario: {
+        Row: {
+          activo: boolean;
+          actualizado_en: string;
+          actualizado_por: string | null;
+          categoria: string | null;
+          codigo: string | null;
+          creado_en: string;
+          creado_por: string | null;
+          descripcion: string | null;
+          duracion_estimada_min: number;
+          eliminado_en: string | null;
+          eliminado_por: string | null;
+          empresa_id: string;
+          id: string;
+          incluye_igv: boolean;
+          metadatos: NonNullable<Json>;
+          modelo_operacion: string;
+          moneda: string;
+          nombre: string;
+          orden: number;
+          precio_base: number;
+          unidad_medida: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          activo?: boolean;
+          actualizado_en?: string;
+          actualizado_por?: string | null;
+          categoria?: string | null;
+          codigo?: string | null;
+          creado_en?: string;
+          creado_por?: string | null;
+          descripcion?: string | null;
+          duracion_estimada_min?: number;
+          eliminado_en?: string | null;
+          eliminado_por?: string | null;
+          empresa_id: string;
+          id?: string;
+          incluye_igv?: boolean;
+          metadatos?: NonNullable<Json>;
+          modelo_operacion?: string;
+          moneda?: string;
+          nombre: string;
+          orden?: number;
+          precio_base?: number;
+          unidad_medida?: string;
+        };
+        Update: {
+          activo?: boolean;
+          actualizado_en?: string;
+          actualizado_por?: string | null;
+          categoria?: string | null;
+          codigo?: string | null;
+          creado_en?: string;
+          creado_por?: string | null;
+          descripcion?: string | null;
+          duracion_estimada_min?: number;
+          eliminado_en?: string | null;
+          eliminado_por?: string | null;
+          empresa_id?: string;
+          id?: string;
+          incluye_igv?: boolean;
+          metadatos?: NonNullable<Json>;
+          modelo_operacion?: string;
+          moneda?: string;
+          nombre?: string;
+          orden?: number;
+          precio_base?: number;
+          unidad_medida?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'servicios_tarifario_eliminado_por_fkey';
+            columns: ['eliminado_por'];
+            isOneToOne: false;
+            referencedRelation: 'usuarios';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'servicios_tarifario_empresa_id_fkey';
+            columns: ['empresa_id'];
+            isOneToOne: false;
+            referencedRelation: 'empresas';
             referencedColumns: ['id'];
           },
         ];
@@ -1744,7 +2758,9 @@ export type Database = {
         Args: {
           p_ciudad?: string;
           p_color_marca?: string;
+          p_departamento?: string;
           p_direccion?: string;
+          p_distrito?: string;
           p_empresa_id: string;
           p_encabezado_documento?: string;
           p_icono_menu_ruta?: string;
@@ -1753,6 +2769,7 @@ export type Database = {
           p_modelo_operacion?: string;
           p_nombre_comercial: string;
           p_pie_pagina_documento?: string;
+          p_provincia?: string;
           p_razon_social: string;
           p_rubro?: string;
           p_ruc?: string;
@@ -1796,22 +2813,41 @@ export type Database = {
         Returns: Json;
       };
       canjear_invitacion: { Args: { p_codigo: string }; Returns: string };
+      cerrar_sesion_especifica: {
+        Args: { p_session_id: string };
+        Returns: undefined;
+      };
       cliente_pertenece_empresa: {
         Args: { p_cliente_id: string; p_empresa_id: string };
+        Returns: boolean;
+      };
+      configurar_exigencia_2fa_empresa: {
+        Args: { p_empresa_id: string; p_exigir: boolean };
+        Returns: boolean;
+      };
+      contrato_pertenece_empresa: {
+        Args: { p_contrato_id: string; p_empresa_id: string };
         Returns: boolean;
       };
       copiar_perfiles_base: {
         Args: { p_empresa_id: string };
         Returns: undefined;
       };
+      cotizacion_pertenece_empresa: {
+        Args: { p_cotizacion_id: string; p_empresa_id: string };
+        Returns: boolean;
+      };
       crear_cuenta_y_empresa:
         | {
             Args: {
               p_ciudad?: string;
+              p_departamento?: string;
+              p_distrito?: string;
               p_modo?: string;
               p_nombre_empresa: string;
               p_periodo?: string;
               p_plan_codigo?: string;
+              p_provincia?: string;
               p_rubro?: string;
               p_ruc?: string;
             };
@@ -1858,6 +2894,34 @@ export type Database = {
           p_token_hash?: string;
         };
         Returns: Json;
+      };
+      default_origenes_cliente: {
+        Args: Record<PropertyKey, never>;
+        Returns: Json;
+      };
+      default_tipos_correo_cliente: {
+        Args: Record<PropertyKey, never>;
+        Returns: Json;
+      };
+      default_tipos_direccion_cliente: {
+        Args: Record<PropertyKey, never>;
+        Returns: Json;
+      };
+      default_tipos_documento_cliente: {
+        Args: Record<PropertyKey, never>;
+        Returns: Json;
+      };
+      default_tipos_telefono_cliente: {
+        Args: Record<PropertyKey, never>;
+        Returns: Json;
+      };
+      default_umbrales_segmentos_cliente: {
+        Args: Record<PropertyKey, never>;
+        Returns: Json;
+      };
+      direccion_pertenece_empresa: {
+        Args: { p_direccion_id: string; p_empresa_id: string };
+        Returns: boolean;
       };
       directorio_empresa: {
         Args: { p_empresa_id: string };
@@ -1922,11 +2986,39 @@ export type Database = {
         Returns: string;
       };
       mis_accesos: { Args: Record<PropertyKey, never>; Returns: Json };
+      mis_sesiones_abiertas: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          created_at: string;
+          es_actual: boolean;
+          id: string;
+          ip: string;
+          updated_at: string;
+          user_agent: string;
+        }[];
+      };
+      normalizar_digitos_telefono: {
+        Args: { p_numero: string };
+        Returns: string;
+      };
+      normalizar_documento_cliente: {
+        Args: { p_numero: string };
+        Returns: string;
+      };
       normalizar_numero_documento: {
         Args: { p_raw: string; p_tipo_canonico: string };
         Returns: string;
       };
+      normalizar_texto_busqueda: { Args: { p_texto: string }; Returns: string };
       normalizar_tipo_documento: { Args: { p_raw: string }; Returns: string };
+      obtener_exigencia_2fa_empresa: {
+        Args: { p_empresa_id: string };
+        Returns: {
+          exigir_2fa: boolean;
+          session_id: string;
+          usuario_tiene_2fa: boolean;
+        }[];
+      };
       orden_pertenece_empresa: {
         Args: { p_empresa_id: string; p_orden_id: string };
         Returns: boolean;
@@ -1960,19 +3052,28 @@ export type Database = {
         Returns: Json;
       };
       registrar_bloqueo_modulo: {
-        Args: {
-          p_empresa_id: string;
-          p_modulo_codigo: string;
-        };
-        Returns: string | null;
+        Args: { p_empresa_id: string; p_modulo_codigo: string };
+        Returns: string;
       };
       registrar_intento: {
         Args: { p_exito: boolean; p_identificador: string };
         Returns: string;
       };
+      registrar_user_agent_sesion: {
+        Args: { p_user_agent: string };
+        Returns: undefined;
+      };
       responder_invitacion: {
         Args: { p_acepta: boolean; p_invitacion_id: string; p_motivo?: string };
         Returns: Json;
+      };
+      sede_pertenece_empresa: {
+        Args: { p_empresa_id: string; p_sede_id: string };
+        Returns: boolean;
+      };
+      servicio_pertenece_empresa: {
+        Args: { p_empresa_id: string; p_servicio_id: string };
+        Returns: boolean;
       };
       solicitar_salida: {
         Args: { p_membresia_id: string; p_motivo?: string };
@@ -1993,6 +3094,13 @@ export type Database = {
       unir_invitaciones_pendientes: {
         Args: Record<PropertyKey, never>;
         Returns: number;
+      };
+      usuarios_con_2fa: {
+        Args: { p_user_ids: string[] };
+        Returns: {
+          tiene_2fa: boolean;
+          user_id: string;
+        }[];
       };
     };
     Enums: {

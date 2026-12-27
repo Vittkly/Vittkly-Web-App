@@ -712,6 +712,8 @@ export const offlineCacheRepository = {
       creado_por: params.usuarioId,
       actualizado_en: startIso,
       actualizado_por: params.usuarioId,
+      eliminado_en: null,
+      eliminado_por: null,
       iniciado_en_ms: startMs,
       finalizado_en_ms: null,
       sync_status: 'local_only',
