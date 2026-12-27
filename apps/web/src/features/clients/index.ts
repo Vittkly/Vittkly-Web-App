@@ -1,0 +1,37 @@
+export {
+  getClientProfileById,
+  listClientsWithSegments,
+  recalculateCompanyClientSegments,
+  updateClientManualSegment,
+  type ClientDirectorySegmentsBundle,
+  type ClientDirectorySummaryRow,
+  type ClientHistoryOrderItem,
+  type ClientHistoryQuoteItem,
+  type ClientProfileData,
+} from "./services/clients.repository";
+
+export {
+  recalculateClientSegmentsAction,
+  updateClientManualSegmentAction,
+  type ClientProfileActionErrorCode,
+  type RecalculateClientSegmentsResult,
+  type UpdateClientManualSegmentResult,
+} from "./actions/client-profile.actions";
+
+export {
+  ClientSegmentBadge,
+  type ClientSegmentBadgeProps,
+} from "./components/ClientSegmentBadge";
+export {
+  ClientSegmentChips,
+  type ClientSegmentChipsProps,
+  type ClientSegmentFilter,
+} from "./components/ClientSegmentChips";
+export {
+  ClientProfileView,
+  type ClientProfileViewProps,
+} from "./components/ClientProfileView";
+export {
+  ClientDirectorySegmentsView,
+  type ClientDirectorySegmentsViewProps,
+} from "./components/ClientDirectorySegmentsView";

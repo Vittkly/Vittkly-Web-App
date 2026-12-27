@@ -14,6 +14,7 @@ import {
   type ClientSettingsSection,
 } from "@vittkly/shared";
 import { createClient as createServerClient } from "@/lib/supabase/server";
+import { recalculateCompanyClientSegments } from "@/features/clients/services/clients.repository";
 import type { Database, Json } from "@/types/database.types";
 
 type ClientConfigRow =
@@ -391,6 +392,22 @@ export async function updateClientSettingsSection<
   }
 
   const updatedSettings = normalizeClientSettings(savedRow);
+
+  // VIT-108 AC #1: al cambiar umbrales de segmentos, recalcular segmento_calculado de los clientes
+  if (sectionKey === "umbrales_segmentos") {
+    try {
+      await recalculateCompanyClientSegments(
+        empresaId,
+        updatedSettings.umbrales_segmentos,
+      );
+    } catch (err) {
+      console.warn(
+        "[Vittkly ClientSettings] Error al recalcular segmentos tras actualizar umbrales:",
+        err,
+      );
+    }
+  }
+
   const updatedInUse = await computeClientSettingsInUse(
     supabase,
     empresaId,
