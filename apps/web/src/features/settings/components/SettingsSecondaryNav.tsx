@@ -71,6 +71,12 @@ export function SettingsSecondaryNav({
         pathname === "/dashboard/configuraciones/plan"
       );
     }
+    if (slug === "crm-clientes") {
+      return (
+        pathname === "/dashboard/configuraciones/crm-clientes" ||
+        pathname === "/dashboard/configuraciones/clientes"
+      );
+    }
     return pathname === `/dashboard/configuraciones/${slug}`;
   };
 

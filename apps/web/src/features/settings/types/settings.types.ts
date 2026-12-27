@@ -540,7 +540,8 @@ export const SETTINGS_SUBMODULES: SettingsSubmodule[] = [
     category: "ventas",
     categoryLabel: "CLIENTES Y VENTAS",
     description:
-      "Segmentación de clientes, campos personalizados y ciclo de vida de cuenta.",
+      "Tipos de teléfono, correo, dirección, origen, tipos de documento por país, campos personalizados y segmentos.",
+    isActiveModule: true,
   },
   {
     slug: "activaciones",
