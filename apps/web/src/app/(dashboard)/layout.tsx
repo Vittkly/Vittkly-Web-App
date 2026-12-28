@@ -137,7 +137,7 @@ export default async function TenantDashboardLayout({
       >
         <main className="bg-surface flex min-w-0 flex-1 flex-col overflow-y-auto pb-[calc(5rem+env(safe-area-inset-bottom))] min-[900px]:pb-0">
           <PendingInvitationsBanner count={pendingInvitationsCount} />
-          <TwoFactorRequiredModal empresaId={active.id} />
+          <TwoFactorRequiredModal key={active.id} empresaId={active.id} />
           {children}
         </main>
       </DashboardShellProvider>

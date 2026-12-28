@@ -31,7 +31,7 @@ export async function applyTheme(page: Page, theme: ThemeMode): Promise<void> {
       root.classList.remove("dark");
     }
   }, theme);
-  await page.waitForTimeout(100);
+  await page.waitForTimeout(350);
 }
 
 export async function loginViaUi(
@@ -68,6 +68,7 @@ export async function loginAndOpenActivityTab(
   await page.goto("/dashboard/configuraciones?tab=actividad");
   const activityTab = page.getByRole("tab", { name: /^Actividad$/i });
   await expect(activityTab).toBeVisible({ timeout: 15_000 });
+  await page.waitForLoadState("networkidle");
   await expect(async () => {
     if ((await activityTab.getAttribute("aria-selected")) !== "true") {
       await activityTab.click();
@@ -76,4 +77,52 @@ export async function loginAndOpenActivityTab(
       timeout: 1_000,
     });
   }).toPass({ timeout: 15_000 });
+}
+
+export async function selectAuditTimeRange(
+  page: Page,
+  range: "1d" | "7d" | "15d" | "30d" | "all",
+): Promise<void> {
+  const labels: Record<typeof range, string> = {
+    "1d": "1 día",
+    "7d": "7 días",
+    "15d": "15 días",
+    "30d": "30 días",
+    all: "Sin límite",
+  };
+  const btn = page
+    .getByRole("group", { name: /Rango de tiempo/i })
+    .getByRole("button", { name: labels[range], exact: true });
+  await expect(async () => {
+    if ((await btn.getAttribute("aria-pressed")) !== "true") {
+      await btn.click();
+    }
+    await expect(btn).toHaveAttribute("aria-pressed", "true", {
+      timeout: 1_000,
+    });
+  }).toPass({ timeout: 15_000 });
+}
+
+export async function loginAndOpenClients(
+  page: Page,
+  persona: TestPersona,
+): Promise<void> {
+  await loginViaUi(page, persona);
+  await page.goto("/dashboard/clientes");
+  await expect(
+    page.getByRole("region", { name: /Directorio de clientes/i }),
+  ).toBeVisible({ timeout: 15_000 });
+  await page.waitForLoadState("networkidle");
+}
+
+export async function loginAndOpenClientSettings(
+  page: Page,
+  persona: TestPersona,
+): Promise<void> {
+  await loginViaUi(page, persona);
+  await page.goto("/dashboard/configuraciones/crm-clientes");
+  await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible({
+    timeout: 15_000,
+  });
+  await page.waitForLoadState("networkidle");
 }

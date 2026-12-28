@@ -1,0 +1,293 @@
+import "server-only";
+
+import {
+  buildClientDisplayName,
+  countClientsBySegment,
+  DEFAULT_CLIENT_SETTINGS,
+  normalizeClientConfigFromJson,
+  normalizeClientSettings,
+  resolveEffectiveClientSegment,
+  type ResolvedClientSegment,
+} from "@vittkly/shared";
+import { createClient as createServerClient } from "@/lib/supabase/server";
+import type {
+  ClientCommercialMetrics,
+  ClientDirectoryBundle,
+} from "../types/client-directory.types";
+import {
+  createEmptyCommercialMetrics,
+  normalizeClientRecord,
+} from "../utils/client-normalizer.utils";
+import { canUserEditClients } from "./clients.repository";
+
+const OPEN_QUOTE_STATES = new Set(["borrador", "enviada"]);
+const SOLD_QUOTE_STATES = new Set(["aprobada", "convertida"]);
+
+function resolveOptionLabel(
+  code: string | null | undefined,
+  options: ReadonlyArray<{ codigo: string; nombre: string }>,
+): string | null {
+  if (!code || !code.trim()) return null;
+  const target = code.trim().toLowerCase();
+  const match = options.find(
+    (opt) =>
+      opt.codigo.trim().toLowerCase() === target ||
+      opt.nombre.trim().toLowerCase() === target,
+  );
+  return match ? match.nombre : code.trim();
+}
+
+/**
+ * Obtiene únicamente el segmento efectivo (manual o automático) de un cliente
+ * sin cargar historial de órdenes ni cotizaciones.
+ */
+export async function getClientEffectiveSegment(
+  empresaId: string,
+  clienteId: string,
+): Promise<ResolvedClientSegment | null> {
+  const supabase = await createServerClient();
+
+  const [clientRes, settingsRes] = await Promise.all([
+    supabase
+      .from("clientes")
+      .select("segmento_manual, segmento_calculado")
+      .eq("empresa_id", empresaId)
+      .eq("id", clienteId)
+      .is("eliminado_en", null)
+      .maybeSingle(),
+    supabase
+      .from("clientes_configuracion")
+      .select("umbrales_segmentos")
+      .eq("empresa_id", empresaId)
+      .is("eliminado_en", null)
+      .maybeSingle(),
+  ]);
+
+  if (clientRes.error || !clientRes.data) {
+    return null;
+  }
+
+  const settings = normalizeClientSettings(
+    settingsRes.data ?? DEFAULT_CLIENT_SETTINGS,
+  );
+  return resolveEffectiveClientSegment(
+    clientRes.data,
+    settings.umbrales_segmentos,
+  );
+}
+
+/**
+ * Carga el directorio completo de clientes con métricas reales agregadas desde
+ * `ordenes_trabajo` y `cotizaciones` (con degradación segura a 0 / null).
+ */
+export async function listClientsDirectoryBundle(
+  empresaId: string,
+): Promise<ClientDirectoryBundle> {
+  const supabase = await createServerClient();
+
+  const [
+    clientsRes,
+    settingsRes,
+    phonesRes,
+    addressesRes,
+    ordersRes,
+    quotesRes,
+    canEdit,
+  ] = await Promise.all([
+    supabase
+      .from("clientes")
+      .select(
+        "id, tipo_persona, nombre_completo, nombres, apellidos, razon_social, nombre_comercial, documento_tipo, documento_numero, origen, telefono, correo, direccion, distrito, referencia, latitud, longitud, notas, segmento_calculado, segmento_manual, creado_en, actualizado_en",
+      )
+      .eq("empresa_id", empresaId)
+      .is("eliminado_en", null)
+      .order("creado_en", { ascending: false })
+      .limit(500),
+    supabase
+      .from("clientes_configuracion")
+      .select("*")
+      .eq("empresa_id", empresaId)
+      .is("eliminado_en", null)
+      .maybeSingle(),
+    supabase
+      .from("cliente_telefonos")
+      .select("cliente_id, numero, tipo, es_principal")
+      .eq("empresa_id", empresaId)
+      .is("eliminado_en", null),
+    supabase
+      .from("cliente_direcciones")
+      .select(
+        "cliente_id, direccion, distrito, provincia, departamento, referencia, latitud, longitud, es_principal",
+      )
+      .eq("empresa_id", empresaId)
+      .is("eliminado_en", null),
+    supabase
+      .from("ordenes_trabajo")
+      .select(
+        "cliente_id, estado, monto_total, completado_en, fecha_programada, creado_en",
+      )
+      .eq("empresa_id", empresaId)
+      .is("eliminado_en", null),
+    supabase
+      .from("cotizaciones")
+      .select("cliente_id, estado, total")
+      .eq("empresa_id", empresaId)
+      .is("eliminado_en", null),
+    canUserEditClients(empresaId),
+  ]);
+
+  const settings = normalizeClientSettings(
+    settingsRes.data ?? DEFAULT_CLIENT_SETTINGS,
+  );
+  const config = normalizeClientConfigFromJson(settingsRes.data);
+  const rawClients = clientsRes.error ? [] : (clientsRes.data ?? []);
+
+  const phonesByClient = new Map<
+    string,
+    Array<{ numero: string; tipo: string; es_principal: boolean }>
+  >();
+  if (!phonesRes.error && phonesRes.data) {
+    for (const phone of phonesRes.data) {
+      const list = phonesByClient.get(phone.cliente_id) ?? [];
+      list.push(phone);
+      phonesByClient.set(phone.cliente_id, list);
+    }
+  }
+
+  const addressesByClient = new Map<
+    string,
+    Array<{
+      direccion: string;
+      distrito: string | null;
+      provincia: string | null;
+      departamento: string | null;
+      referencia: string | null;
+      latitud: number | null;
+      longitud: number | null;
+      es_principal: boolean;
+    }>
+  >();
+  if (!addressesRes.error && addressesRes.data) {
+    for (const addr of addressesRes.data) {
+      const list = addressesByClient.get(addr.cliente_id) ?? [];
+      list.push(addr);
+      addressesByClient.set(addr.cliente_id, list);
+    }
+  }
+
+  const metricsByClient = new Map<string, ClientCommercialMetrics>();
+  const ensureMetrics = (clientId: string): ClientCommercialMetrics => {
+    const existing = metricsByClient.get(clientId);
+    if (existing) return existing;
+    const empty = createEmptyCommercialMetrics();
+    metricsByClient.set(clientId, empty);
+    return empty;
+  };
+
+  if (!ordersRes.error && ordersRes.data) {
+    for (const order of ordersRes.data) {
+      if (order.estado === "cancelada") continue;
+      const agg = ensureMetrics(order.cliente_id);
+      agg.completedServicesCount += 1;
+      agg.totalPurchasedAmount += Number(order.monto_total || 0);
+
+      const dateStr =
+        order.completado_en || order.fecha_programada || order.creado_en;
+      if (dateStr) {
+        const nextMs = new Date(dateStr).getTime();
+        const prevMs = agg.lastServiceDate
+          ? new Date(agg.lastServiceDate).getTime()
+          : Number.NaN;
+        if (
+          !Number.isNaN(nextMs) &&
+          (Number.isNaN(prevMs) || nextMs > prevMs)
+        ) {
+          agg.lastServiceDate = dateStr;
+        }
+      }
+    }
+  }
+
+  if (!quotesRes.error && quotesRes.data) {
+    for (const quote of quotesRes.data) {
+      const agg = ensureMetrics(quote.cliente_id);
+      agg.quotesCount += 1;
+      if (SOLD_QUOTE_STATES.has(quote.estado)) {
+        agg.soldQuotesCount += 1;
+      }
+      if (OPEN_QUOTE_STATES.has(quote.estado)) {
+        agg.openQuotesCount += 1;
+        agg.openPipelineAmount += Number(quote.total || 0);
+      }
+    }
+  }
+
+  const segmentCounts = countClientsBySegment(
+    rawClients,
+    settings.umbrales_segmentos,
+  );
+
+  const clients = rawClients.map((c) => {
+    const phones = phonesByClient.get(c.id) ?? [];
+    const primaryPhone = phones.find((p) => p.es_principal) ?? phones[0];
+    const addresses = addressesByClient.get(c.id) ?? [];
+    const primaryAddress =
+      addresses.find((a) => a.es_principal) ?? addresses[0];
+    const companyName =
+      c.tipo_persona === "empresa"
+        ? c.nombre_comercial?.trim() || c.razon_social?.trim() || null
+        : null;
+    const computedDisplayName =
+      buildClientDisplayName(c) || c.nombre_completo.trim() || "Sin nombre";
+
+    return normalizeClientRecord({
+      id: c.id,
+      fullName: computedDisplayName,
+      companyName,
+      personType: c.tipo_persona,
+      documentType: c.documento_tipo,
+      documentNumber: c.documento_numero,
+      segment: resolveEffectiveClientSegment(c, settings.umbrales_segmentos),
+      originCode: c.origen,
+      originLabel: resolveOptionLabel(c.origen, settings.origenes_cliente),
+      phone: primaryPhone?.numero ?? c.telefono,
+      phoneType: primaryPhone?.tipo ?? null,
+      extraPhonesCount: Math.max(0, phones.length - 1),
+      email: c.correo,
+      district: primaryAddress?.distrito ?? c.distrito,
+      address: primaryAddress?.direccion ?? c.direccion,
+      reference: primaryAddress?.referencia ?? c.referencia,
+      city: primaryAddress?.provincia ?? primaryAddress?.departamento ?? null,
+      lat:
+        primaryAddress?.latitud !== null &&
+        primaryAddress?.latitud !== undefined
+          ? Number(primaryAddress.latitud)
+          : c.latitud !== null && c.latitud !== undefined
+            ? Number(c.latitud)
+            : null,
+      lng:
+        primaryAddress?.longitud !== null &&
+        primaryAddress?.longitud !== undefined
+          ? Number(primaryAddress.longitud)
+          : c.longitud !== null && c.longitud !== undefined
+            ? Number(c.longitud)
+            : null,
+      extraAddressesCount: Math.max(0, addresses.length - 1),
+      metrics: metricsByClient.get(c.id) ?? createEmptyCommercialMetrics(),
+      notes: c.notas,
+      createdAt: c.creado_en,
+      updatedAt: c.actualizado_en,
+    });
+  });
+
+  return {
+    clients,
+    segmentCounts,
+    thresholds: settings.umbrales_segmentos,
+    config,
+    canEdit,
+    loadError: clientsRes.error
+      ? "No se pudo cargar el directorio de clientes."
+      : null,
+  };
+}

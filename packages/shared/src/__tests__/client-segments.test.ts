@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ClientSegmentKeySchema,
   DEFAULT_UMBRALES_SEGMENTOS,
+  UpdateClientManualSegmentSchema,
   calculateClientSegment,
+  calculateDaysBetween,
   countClientsBySegment,
+  normalizeClientSegmentKey,
   resolveEffectiveClientSegment,
   type ClientSegmentThresholds,
 } from '../index';
@@ -164,5 +168,61 @@ describe('client-segments (VIT-108)', () => {
       en_riesgo: 1,
       prospecto: 1,
     });
+  });
+
+  it('validates UpdateClientManualSegmentSchema and handles edge cases in helper functions', () => {
+    expect(ClientSegmentKeySchema.safeParse('vip').success).toBe(true);
+    expect(ClientSegmentKeySchema.safeParse('inexistente').success).toBe(false);
+
+    expect(
+      UpdateClientManualSegmentSchema.safeParse({
+        clientId: '11111111-1111-4111-8111-111111111111',
+        segmentoManual: 'recurrente',
+      }).success,
+    ).toBe(true);
+    expect(
+      UpdateClientManualSegmentSchema.safeParse({
+        clientId: '11111111-1111-4111-8111-111111111111',
+        segmentoManual: null,
+      }).success,
+    ).toBe(true);
+    expect(
+      UpdateClientManualSegmentSchema.safeParse({
+        clientId: 'not-a-uuid',
+        segmentoManual: 'vip',
+      }).success,
+    ).toBe(false);
+
+    expect(calculateDaysBetween(null, FIXED_NOW)).toBeNull();
+    expect(calculateDaysBetween('invalid-date', FIXED_NOW)).toBeNull();
+    expect(calculateDaysBetween(daysAgoIso(-5), FIXED_NOW)).toBe(0);
+    expect(calculateDaysBetween(daysAgoIso(12), FIXED_NOW)).toBe(12);
+
+    expect(normalizeClientSegmentKey('  VIP ')).toBe('vip');
+    expect(normalizeClientSegmentKey('desconocido')).toBeNull();
+    expect(normalizeClientSegmentKey(null)).toBeNull();
+
+    // Negative/fractional counts and missing ultimoServicioEn fallback to primeraCompraEn
+    expect(
+      calculateClientSegment(
+        { comprasCount: -2, montoTotal: 5000 },
+        DEFAULT_UMBRALES_SEGMENTOS,
+        FIXED_NOW,
+      ),
+    ).toBe('prospecto');
+    expect(
+      calculateClientSegment(
+        { comprasCount: 1, montoTotal: 100, primeraCompraEn: daysAgoIso(200) },
+        DEFAULT_UMBRALES_SEGMENTOS,
+        FIXED_NOW,
+      ),
+    ).toBe('en_riesgo');
+
+    const fallback = resolveEffectiveClientSegment({
+      segmento_calculado: 'legacy_unknown',
+      segmento_manual: 'invalid_manual',
+    });
+    expect(fallback.key).toBe('prospecto');
+    expect(fallback.isManual).toBe(false);
   });
 });

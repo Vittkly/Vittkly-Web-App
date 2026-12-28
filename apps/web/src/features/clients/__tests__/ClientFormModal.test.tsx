@@ -22,6 +22,11 @@ vi.mock("../actions/clients.actions", () => ({
     mockCheckDuplicatesAction(...args),
 }));
 
+vi.mock("../actions/client-profile.actions", () => ({
+  updateClientManualSegmentAction: vi.fn(),
+  recalculateClientSegmentsAction: vi.fn(),
+}));
+
 describe("ClientFormModal", () => {
   beforeEach(() => {
     vi.clearAllMocks();

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isValidSunatRuc } from '../settings/company-settings.schema';
 import {
   canonicalDocumentTypeSchema,
   DOCUMENT_RULES,
@@ -117,8 +118,8 @@ export const registerSchema = z
       .trim()
       .optional()
       .refine(
-        (val) => !val || /^(10|20)\d{9}$/.test(val),
-        'El RUC debe tener 11 dígitos e iniciar con 10 o 20',
+        (val) => !val || isValidSunatRuc(val),
+        'El RUC ingresado no es válido según SUNAT (11 dígitos, prefijo 10, 15, 17 o 20 y dígito verificador Módulo 11)',
       ),
     planCode: z.enum(['inicia', 'crece', 'empresa']).default('crece'),
     periodo: z.enum(['mensual', 'anual']).default('mensual'),

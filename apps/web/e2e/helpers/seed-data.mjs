@@ -5,14 +5,17 @@ export const TEST_IDS = {
   ORG_PRIMARY: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa01",
   ORG_SECONDARY: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa02",
   ORG_INVITING: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa03",
+  ORG_CRECE: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa04",
 
   // Accounts & Plans
   CUENTA_PRIMARY: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb01",
   CUENTA_SECONDARY: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb02",
+  CUENTA_CRECE: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb03",
   PLAN_EMPRESA: "cccccccc-cccc-4ccc-8ccc-cccccccccc01",
   PLAN_CRECE: "cccccccc-cccc-4ccc-8ccc-cccccccccc02",
   SUB_PRIMARY: "dddddddd-dddd-4ddd-8ddd-dddddddddd01",
   SUB_SECONDARY: "dddddddd-dddd-4ddd-8ddd-dddddddddd02",
+  SUB_CRECE: "dddddddd-dddd-4ddd-8ddd-dddddddddd03",
 
   // Users
   USER_ADMIN: "11111111-1111-4111-8111-111111111101",
@@ -20,12 +23,17 @@ export const TEST_IDS = {
   USER_MULTI: "11111111-1111-4111-8111-111111111103",
   USER_EX_MEMBER: "11111111-1111-4111-8111-111111111104",
   USER_UNLINKED_ACTOR: "11111111-1111-4111-8111-111111111105",
+  USER_CRECE: "11111111-1111-4111-8111-111111111106",
+  USER_MOBILE_ONLY: "11111111-1111-4111-8111-111111111107",
+  USER_NO_MODULES: "11111111-1111-4111-8111-111111111108",
 
   // Profiles
   PERFIL_ADMIN: "22222222-2222-4222-8222-222222222201",
   PERFIL_SUPERVISOR: "22222222-2222-4222-8222-222222222202",
   PERFIL_TECNICO: "22222222-2222-4222-8222-222222222203",
   PERFIL_ADMIN_SEC: "22222222-2222-4222-8222-222222222204",
+  PERFIL_ADMIN_CRECE: "22222222-2222-4222-8222-222222222205",
+  PERFIL_SIN_MODULOS: "22222222-2222-4222-8222-222222222206",
 
   // Memberships
   MEM_ADMIN: "33333333-3333-4333-8333-333333333301",
@@ -33,6 +41,9 @@ export const TEST_IDS = {
   MEM_MULTI_1: "33333333-3333-4333-8333-333333333303",
   MEM_MULTI_2: "33333333-3333-4333-8333-333333333304",
   MEM_EX_MEMBER: "33333333-3333-4333-8333-333333333305",
+  MEM_CRECE: "33333333-3333-4333-8333-333333333306",
+  MEM_MOBILE_ONLY: "33333333-3333-4333-8333-333333333307",
+  MEM_NO_MODULES: "33333333-3333-4333-8333-333333333308",
 
   // Invitations
   INV_PENDING_BANNER: "44444444-4444-4444-8444-444444444401",
@@ -46,6 +57,10 @@ export const TEST_IDS = {
   OT_1: "66666666-6666-4666-8666-666666666601",
   OT_2: "66666666-6666-4666-8666-666666666602",
   CLIENTE_1: "77777777-7777-4777-8777-777777777701",
+  CLIENTE_2: "77777777-7777-4777-8777-777777777702",
+  CLIENTE_SEC: "77777777-7777-4777-8777-777777777703",
+  CLIENTES_CFG_PRIMARY: "77777777-7777-4777-8777-777777777790",
+  COT_1: "99999999-9999-4999-8999-999999999901",
   CASO_SOPORTE_1: "88888888-8888-4888-8888-888888888801",
 };
 
@@ -54,13 +69,17 @@ export const ALL_MODULE_CODES = [
   "calendario",
   "clientes",
   "cotizaciones",
+  "contratos",
   "inventario",
   "trabajos",
+  "ocurrencias",
   "tiempo",
+  "calidad",
   "post_venta",
   "cobranzas",
   "comprobantes",
   "liquidaciones",
+  "valorizaciones",
   "caja_bancos",
   "rentabilidad",
   "personal",
@@ -70,6 +89,12 @@ export const ALL_MODULE_CODES = [
   "sitio_web_reservas",
   "reportes",
 ];
+
+const CRECE_ONLY_EXCLUDED = new Set([
+  "caja_bancos",
+  "marketing",
+  "sitio_web_reservas",
+]);
 
 function isoAgo(baseMs, { hours = 0, days = 0, minutes = 0 } = {}) {
   const delta = ((days * 24 + hours) * 60 + minutes) * 60 * 1000;
@@ -103,11 +128,7 @@ export function buildDefaultSeed(referenceNowMs = Date.now()) {
     "programacion.editar",
   ];
 
-  const tecnicoPerms = [
-    "calendario.ver",
-    "trabajos.ver",
-    "tiempo.ver",
-  ];
+  const tecnicoPerms = ["calendario.ver", "trabajos.ver", "tiempo.ver"];
 
   const authUsers = [
     {
@@ -127,6 +148,24 @@ export function buildDefaultSeed(referenceNowMs = Date.now()) {
       email: "multi@vittkly.test",
       password: "Passw0rd!2026",
       user_metadata: { full_name: "Carlos Mendoza" },
+    },
+    {
+      id: TEST_IDS.USER_CRECE,
+      email: "crece@vittkly.test",
+      password: "Passw0rd!2026",
+      user_metadata: { full_name: "Valeria Torres" },
+    },
+    {
+      id: TEST_IDS.USER_MOBILE_ONLY,
+      email: "tecnico.movil@vittkly.test",
+      password: "Passw0rd!2026",
+      user_metadata: { full_name: "Diego Rojas" },
+    },
+    {
+      id: TEST_IDS.USER_NO_MODULES,
+      email: "sinmodulos@vittkly.test",
+      password: "Passw0rd!2026",
+      user_metadata: { full_name: "Elena Salas" },
     },
   ];
 
@@ -169,8 +208,50 @@ export function buildDefaultSeed(referenceNowMs = Date.now()) {
       avatar_ruta: null,
       tipo_documento: "DNI",
       numero_documento: "40112233",
-      ultima_empresa_id: TEST_IDS.ORG_PRIMARY,
+      ultima_empresa_id: null,
       ultimo_ingreso_en: isoAgo(referenceNowMs, { days: 1 }),
+      prueba_usada_en: null,
+    },
+    {
+      id: TEST_IDS.USER_CRECE,
+      nombre: "Valeria Torres",
+      nombres: "Valeria",
+      apellidos: "Torres",
+      correo: "crece@vittkly.test",
+      celular: "+51999666777",
+      avatar_ruta: null,
+      tipo_documento: "DNI",
+      numero_documento: "42113344",
+      ultima_empresa_id: TEST_IDS.ORG_CRECE,
+      ultimo_ingreso_en: isoAgo(referenceNowMs, { hours: 2 }),
+      prueba_usada_en: null,
+    },
+    {
+      id: TEST_IDS.USER_MOBILE_ONLY,
+      nombre: "Diego Rojas",
+      nombres: "Diego",
+      apellidos: "Rojas",
+      correo: "tecnico.movil@vittkly.test",
+      celular: "+51999777888",
+      avatar_ruta: null,
+      tipo_documento: "DNI",
+      numero_documento: "46223344",
+      ultima_empresa_id: TEST_IDS.ORG_PRIMARY,
+      ultimo_ingreso_en: isoAgo(referenceNowMs, { hours: 4 }),
+      prueba_usada_en: null,
+    },
+    {
+      id: TEST_IDS.USER_NO_MODULES,
+      nombre: "Elena Salas",
+      nombres: "Elena",
+      apellidos: "Salas",
+      correo: "sinmodulos@vittkly.test",
+      celular: "+51999888999",
+      avatar_ruta: null,
+      tipo_documento: "DNI",
+      numero_documento: "47334455",
+      ultima_empresa_id: TEST_IDS.ORG_PRIMARY,
+      ultimo_ingreso_en: isoAgo(referenceNowMs, { hours: 5 }),
       prueba_usada_en: null,
     },
     {
@@ -225,22 +306,32 @@ export function buildDefaultSeed(referenceNowMs = Date.now()) {
       plan_id: TEST_IDS.PLAN_EMPRESA,
       modulo_codigo: codigo,
     })),
-    ...ALL_MODULE_CODES.slice(0, 14).map((codigo) => ({
-      plan_id: TEST_IDS.PLAN_CRECE,
-      modulo_codigo: codigo,
-    })),
+    ...ALL_MODULE_CODES.filter((c) => !CRECE_ONLY_EXCLUDED.has(c)).map(
+      (codigo) => ({
+        plan_id: TEST_IDS.PLAN_CRECE,
+        modulo_codigo: codigo,
+      }),
+    ),
   ];
 
   const cuentas = [
     {
       id: TEST_IDS.CUENTA_PRIMARY,
       nombre: "Cuenta Vitta Kleanly",
+      propietario_id: TEST_IDS.USER_ADMIN,
       creado_en: isoAgo(referenceNowMs, { days: 90 }),
     },
     {
       id: TEST_IDS.CUENTA_SECONDARY,
       nombre: "Cuenta Express",
+      propietario_id: TEST_IDS.USER_MULTI,
       creado_en: isoAgo(referenceNowMs, { days: 60 }),
+    },
+    {
+      id: TEST_IDS.CUENTA_CRECE,
+      nombre: "Cuenta Brisa Crece",
+      propietario_id: TEST_IDS.USER_CRECE,
+      creado_en: isoAgo(referenceNowMs, { days: 45 }),
     },
   ];
 
@@ -260,6 +351,14 @@ export function buildDefaultSeed(referenceNowMs = Date.now()) {
       estado: "prueba",
       prueba_hasta: isoAgo(referenceNowMs, { days: -14 }),
       creado_en: isoAgo(referenceNowMs, { days: 60 }),
+    },
+    {
+      id: TEST_IDS.SUB_CRECE,
+      cuenta_id: TEST_IDS.CUENTA_CRECE,
+      plan_id: TEST_IDS.PLAN_CRECE,
+      estado: "activa",
+      prueba_hasta: null,
+      creado_en: isoAgo(referenceNowMs, { days: 45 }),
     },
   ];
 
@@ -295,6 +394,18 @@ export function buildDefaultSeed(referenceNowMs = Date.now()) {
       nombre_comercial: "Limpieza Norte",
       ruc: "20605554443",
       modelo_operacion: "servicios",
+      moneda: "PEN",
+      pais: "PE",
+      activa: true,
+      eliminado_en: null,
+    },
+    {
+      id: TEST_IDS.ORG_CRECE,
+      cuenta_id: TEST_IDS.CUENTA_CRECE,
+      razon_social: "Brisa Servicios SAC",
+      nombre_comercial: "Brisa Servicios",
+      ruc: "20607778889",
+      modelo_operacion: "ambos",
       moneda: "PEN",
       pais: "PE",
       activa: true,
@@ -343,6 +454,26 @@ export function buildDefaultSeed(referenceNowMs = Date.now()) {
       configuracion: null,
       es_base: true,
     },
+    {
+      id: TEST_IDS.PERFIL_ADMIN_CRECE,
+      empresa_id: TEST_IDS.ORG_CRECE,
+      codigo: "admin",
+      nombre: "Administrador",
+      descripcion: "Acceso total en plan Crece",
+      recomendado_para: "Dueños y gerencia",
+      configuracion: null,
+      es_base: true,
+    },
+    {
+      id: TEST_IDS.PERFIL_SIN_MODULOS,
+      empresa_id: TEST_IDS.ORG_PRIMARY,
+      codigo: "invitado_sin_acceso",
+      nombre: "Sin módulos",
+      descripcion: "Perfil sin módulos asignados",
+      recomendado_para: "Cuentas pendientes",
+      configuracion: null,
+      es_base: false,
+    },
   ];
 
   const permisos = adminPerms.map((codigo) => ({
@@ -369,6 +500,11 @@ export function buildDefaultSeed(referenceNowMs = Date.now()) {
     })),
     ...supervisorPerms.map((permiso_codigo) => ({
       perfil_id: TEST_IDS.PERFIL_ADMIN_SEC,
+      permiso_codigo,
+      alcance: "todas",
+    })),
+    ...adminPerms.map((permiso_codigo) => ({
+      perfil_id: TEST_IDS.PERFIL_ADMIN_CRECE,
       permiso_codigo,
       alcance: "todas",
     })),
@@ -449,6 +585,51 @@ export function buildDefaultSeed(referenceNowMs = Date.now()) {
       invitacion_id: null,
       desvinculada_en: isoAgo(referenceNowMs, { days: 2 }),
       creado_en: isoAgo(referenceNowMs, { days: 75 }),
+    },
+    {
+      id: TEST_IDS.MEM_CRECE,
+      empresa_id: TEST_IDS.ORG_CRECE,
+      usuario_id: TEST_IDS.USER_CRECE,
+      perfil_id: TEST_IDS.PERFIL_ADMIN_CRECE,
+      es_propietario: true,
+      acceso_web: true,
+      acceso_app: true,
+      cargo: "Directora",
+      estado: "activa",
+      activo: true,
+      invitacion_id: null,
+      desvinculada_en: null,
+      creado_en: isoAgo(referenceNowMs, { days: 45 }),
+    },
+    {
+      id: TEST_IDS.MEM_MOBILE_ONLY,
+      empresa_id: TEST_IDS.ORG_PRIMARY,
+      usuario_id: TEST_IDS.USER_MOBILE_ONLY,
+      perfil_id: TEST_IDS.PERFIL_TECNICO,
+      es_propietario: false,
+      acceso_web: false,
+      acceso_app: true,
+      cargo: "Técnico de campo",
+      estado: "activa",
+      activo: true,
+      invitacion_id: null,
+      desvinculada_en: null,
+      creado_en: isoAgo(referenceNowMs, { days: 30 }),
+    },
+    {
+      id: TEST_IDS.MEM_NO_MODULES,
+      empresa_id: TEST_IDS.ORG_PRIMARY,
+      usuario_id: TEST_IDS.USER_NO_MODULES,
+      perfil_id: TEST_IDS.PERFIL_SIN_MODULOS,
+      es_propietario: false,
+      acceso_web: true,
+      acceso_app: true,
+      cargo: "Colaboradora nueva",
+      estado: "activa",
+      activo: true,
+      invitacion_id: null,
+      desvinculada_en: null,
+      creado_en: isoAgo(referenceNowMs, { days: 10 }),
     },
   ];
 
@@ -595,7 +776,8 @@ export function buildDefaultSeed(referenceNowMs = Date.now()) {
       actor_nombre: "Inés Quispe",
       actor_correo: "operador@vittkly.test",
       campos_modificados: ["estado", "tecnico_asignado"],
-      detalle: "Editó la orden de trabajo OT-2041 (estado: programada → en-curso)",
+      detalle:
+        "Editó la orden de trabajo OT-2041 (estado: programada → en-curso)",
       metadatos: {
         cambios: [
           { campo: "Estado", antes: "programada", despues: "en-curso" },
@@ -620,9 +802,7 @@ export function buildDefaultSeed(referenceNowMs = Date.now()) {
       campos_modificados: ["estado"],
       detalle: "Anuló la orden de trabajo OT-2042",
       metadatos: {
-        cambios: [
-          { campo: "Estado", antes: "programada", despues: "anulada" },
-        ],
+        cambios: [{ campo: "Estado", antes: "programada", despues: "anulada" }],
       },
       antes: { codigo: "OT-2042", estado: "programada" },
       despues: { codigo: "OT-2042", estado: "anulada" },
@@ -641,7 +821,8 @@ export function buildDefaultSeed(referenceNowMs = Date.now()) {
       actor_nombre: "Andree Valencia",
       actor_correo: "admin@vittkly.test",
       campos_modificados: ["tipo", "perfil_id", "estado"],
-      detalle: "Invitó a Ca**** Ma**** (co****@gmail.com) con perfil Supervisor",
+      detalle:
+        "Invitó a Ca**** Ma**** (co****@gmail.com) con perfil Supervisor",
       metadatos: {
         cambios: [
           { campo: "Tipo", antes: null, despues: "cuenta_existente" },
@@ -683,13 +864,19 @@ export function buildDefaultSeed(referenceNowMs = Date.now()) {
         tipo: "cuenta_existente",
         estado: "pendiente",
         token_hash: "[REDACTED]",
-        datos_enmascarados: { nombre: "Ca**** Ma****", correo: "co****@gmail.com" },
+        datos_enmascarados: {
+          nombre: "Ca**** Ma****",
+          correo: "co****@gmail.com",
+        },
       },
       despues: {
         tipo: "cuenta_existente",
         estado: "anulada",
         token_hash: "[REDACTED]",
-        datos_enmascarados: { nombre: "Ca**** Ma****", correo: "co****@gmail.com" },
+        datos_enmascarados: {
+          nombre: "Ca**** Ma****",
+          correo: "co****@gmail.com",
+        },
       },
       creado_en: isoAgo(referenceNowMs, { hours: 6 }),
     },
@@ -716,7 +903,10 @@ export function buildDefaultSeed(referenceNowMs = Date.now()) {
         estado: "pendiente",
         token_hash: "[REDACTED]",
         codigo_hash: "[REDACTED]",
-        datos_enmascarados: { nombre: "Ca**** Ma****", correo: "co****@gmail.com" },
+        datos_enmascarados: {
+          nombre: "Ca**** Ma****",
+          correo: "co****@gmail.com",
+        },
       },
       creado_en: isoAgo(referenceNowMs, { hours: 7 }),
     },
@@ -822,10 +1012,15 @@ export function buildDefaultSeed(referenceNowMs = Date.now()) {
       actor_nombre: "Andree Valencia",
       actor_correo: "admin@vittkly.test",
       campos_modificados: ["permiso_codigo", "alcance"],
-      detalle: "Asignó permiso trabajos.editar (propias) al perfil «Técnico de campo»",
+      detalle:
+        "Asignó permiso trabajos.editar (propias) al perfil «Técnico de campo»",
       metadatos: {
         cambios: [
-          { campo: "Permisos", antes: "Solo lectura", despues: "trabajos.editar (propias)" },
+          {
+            campo: "Permisos",
+            antes: "Solo lectura",
+            despues: "trabajos.editar (propias)",
+          },
         ],
       },
       antes: null,
@@ -850,7 +1045,10 @@ export function buildDefaultSeed(referenceNowMs = Date.now()) {
         cambios: [{ campo: "Distrito", antes: "Lince", despues: "San Isidro" }],
       },
       antes: { nombre_completo: "Clínica San Gabriel", distrito: "Lince" },
-      despues: { nombre_completo: "Clínica San Gabriel", distrito: "San Isidro" },
+      despues: {
+        nombre_completo: "Clínica San Gabriel",
+        distrito: "San Isidro",
+      },
       creado_en: isoAgo(referenceNowMs, { days: 4 }),
     },
     {
@@ -973,7 +1171,9 @@ export function buildDefaultSeed(referenceNowMs = Date.now()) {
       campos_modificados: ["estado"],
       detalle: "Rechazó solicitud de salida por entregas pendientes",
       metadatos: {
-        cambios: [{ campo: "Estado", antes: "pendiente", despues: "rechazada" }],
+        cambios: [
+          { campo: "Estado", antes: "pendiente", despues: "rechazada" },
+        ],
       },
       antes: { estado: "pendiente" },
       despues: { estado: "rechazada" },
@@ -1057,7 +1257,9 @@ export function buildDefaultSeed(referenceNowMs = Date.now()) {
       campos_modificados: ["nombre"],
       detalle: "Eliminó el perfil personalizado «Auxiliar temporal»",
       metadatos: {
-        cambios: [{ campo: "Perfil", antes: "Auxiliar temporal", despues: null }],
+        cambios: [
+          { campo: "Perfil", antes: "Auxiliar temporal", despues: null },
+        ],
       },
       antes: { nombre: "Auxiliar temporal" },
       despues: null,
@@ -1100,7 +1302,11 @@ export function buildDefaultSeed(referenceNowMs = Date.now()) {
       detalle: "Actualizó datos comerciales de la empresa Vitta Kleanly",
       metadatos: {
         cambios: [
-          { campo: "Nombre comercial", antes: "Vitta", despues: "Vitta Kleanly" },
+          {
+            campo: "Nombre comercial",
+            antes: "Vitta",
+            despues: "Vitta Kleanly",
+          },
         ],
       },
       antes: { nombre_comercial: "Vitta" },
@@ -1122,7 +1328,13 @@ export function buildDefaultSeed(referenceNowMs = Date.now()) {
       campos_modificados: ["nombre"],
       detalle: "Actualizó nombre de cuenta corporativa",
       metadatos: {
-        cambios: [{ campo: "Nombre", antes: "Cuenta Principal", despues: "Cuenta Vitta Kleanly" }],
+        cambios: [
+          {
+            campo: "Nombre",
+            antes: "Cuenta Principal",
+            despues: "Cuenta Vitta Kleanly",
+          },
+        ],
       },
       antes: { nombre: "Cuenta Principal" },
       despues: { nombre: "Cuenta Vitta Kleanly" },
@@ -1230,7 +1442,10 @@ export function buildDefaultSeed(referenceNowMs = Date.now()) {
         cambios: [{ campo: "Distrito", antes: null, despues: "Miraflores" }],
       },
       antes: null,
-      despues: { nombre_completo: "Hotel Miraflores Suites", distrito: "Miraflores" },
+      despues: {
+        nombre_completo: "Hotel Miraflores Suites",
+        distrito: "Miraflores",
+      },
       creado_en: isoAgo(referenceNowMs, { days: 26 }),
     },
     {
@@ -1248,7 +1463,9 @@ export function buildDefaultSeed(referenceNowMs = Date.now()) {
       campos_modificados: ["estado"],
       detalle: "Completó orden de trabajo OT-2015",
       metadatos: {
-        cambios: [{ campo: "Estado", antes: "en-curso", despues: "completada" }],
+        cambios: [
+          { campo: "Estado", antes: "en-curso", despues: "completada" },
+        ],
       },
       antes: { codigo: "OT-2015", estado: "en-curso" },
       despues: { codigo: "OT-2015", estado: "completada" },
@@ -1290,7 +1507,9 @@ export function buildDefaultSeed(referenceNowMs = Date.now()) {
       campos_modificados: ["correo", "perfil_id"],
       detalle: "Envió invitación a Sofía Ramírez (sofia.ramirez@vittkly.test)",
       metadatos: {
-        cambios: [{ campo: "Perfil", antes: null, despues: "Técnico de campo" }],
+        cambios: [
+          { campo: "Perfil", antes: null, despues: "Técnico de campo" },
+        ],
       },
       antes: null,
       despues: { correo: "sofia.ramirez@vittkly.test", estado: "pendiente" },
@@ -1312,7 +1531,11 @@ export function buildDefaultSeed(referenceNowMs = Date.now()) {
       detalle: "Actualizó cargo de Carlos Mendoza a Coordinador Multi-sede",
       metadatos: {
         cambios: [
-          { campo: "Cargo", antes: "Supervisor", despues: "Coordinador Multi-sede" },
+          {
+            campo: "Cargo",
+            antes: "Supervisor",
+            despues: "Coordinador Multi-sede",
+          },
         ],
       },
       antes: { cargo: "Supervisor" },
@@ -1334,7 +1557,9 @@ export function buildDefaultSeed(referenceNowMs = Date.now()) {
       campos_modificados: ["nombre"],
       detalle: "Creó el perfil «Técnico de campo»",
       metadatos: {
-        cambios: [{ campo: "Nombre", antes: null, despues: "Técnico de campo" }],
+        cambios: [
+          { campo: "Nombre", antes: null, despues: "Técnico de campo" },
+        ],
       },
       antes: null,
       despues: { nombre: "Técnico de campo" },
@@ -1353,10 +1578,15 @@ export function buildDefaultSeed(referenceNowMs = Date.now()) {
       actor_nombre: "Andree Valencia",
       actor_correo: "admin@vittkly.test",
       campos_modificados: ["razon_social"],
-      detalle: "Aprovisionamiento inicial de empresa Vitta Kleanly (registro histórico 45d)",
+      detalle:
+        "Aprovisionamiento inicial de empresa Vitta Kleanly (registro histórico 45d)",
       metadatos: {
         cambios: [
-          { campo: "Razón social", antes: null, despues: "Vitta Kleanly Servicios SAC" },
+          {
+            campo: "Razón social",
+            antes: null,
+            despues: "Vitta Kleanly Servicios SAC",
+          },
         ],
       },
       antes: null,
@@ -1385,6 +1615,373 @@ export function buildDefaultSeed(referenceNowMs = Date.now()) {
     },
   ];
 
+  const empresa_configuracion = [
+    {
+      id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeee01",
+      empresa_id: TEST_IDS.ORG_PRIMARY,
+      menu_acordeon: false,
+      horario_laboral: "L-V 08:00-18:00",
+      igv_incluido: true,
+      actualizado_en: isoAgo(referenceNowMs, { days: 13 }),
+    },
+    {
+      id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeee02",
+      empresa_id: TEST_IDS.ORG_CRECE,
+      menu_acordeon: false,
+      horario_laboral: "L-V 08:00-18:00",
+      igv_incluido: true,
+      actualizado_en: isoAgo(referenceNowMs, { days: 10 }),
+    },
+  ];
+
+  const defaultClientSettings = {
+    tipos_telefono: [
+      { codigo: "movil", nombre: "Móvil", orden: 1, activo: true },
+      { codigo: "casa", nombre: "Casa", orden: 2, activo: true },
+      { codigo: "oficina", nombre: "Oficina", orden: 3, activo: true },
+      { codigo: "otro", nombre: "Otro", orden: 4, activo: true },
+    ],
+    tipos_correo: [
+      { codigo: "personal", nombre: "Personal", orden: 1, activo: true },
+      { codigo: "oficina", nombre: "Oficina", orden: 2, activo: true },
+      { codigo: "facturacion", nombre: "Facturación", orden: 3, activo: true },
+      { codigo: "otro", nombre: "Otro", orden: 4, activo: true },
+    ],
+    tipos_direccion: [
+      { codigo: "casa", nombre: "Casa", orden: 1, activo: true },
+      { codigo: "oficina", nombre: "Oficina", orden: 2, activo: true },
+      { codigo: "otra", nombre: "Otra", orden: 3, activo: true },
+    ],
+    origenes_cliente: [
+      { codigo: "whatsapp", nombre: "WhatsApp", orden: 1, activo: true },
+      { codigo: "web", nombre: "Web", orden: 2, activo: true },
+      {
+        codigo: "redes_sociales",
+        nombre: "Redes sociales",
+        orden: 3,
+        activo: true,
+      },
+      { codigo: "referido", nombre: "Referido", orden: 4, activo: true },
+      { codigo: "llamada", nombre: "Llamada", orden: 5, activo: true },
+      { codigo: "otro", nombre: "Otro", orden: 6, activo: true },
+    ],
+    tipos_documento: [
+      {
+        codigo: "DNI",
+        nombre: "DNI",
+        pais: "PE",
+        patron_regex: "^[0-9]{8}$",
+        longitud_min: 8,
+        longitud_max: 8,
+        solo_digitos: true,
+        orden: 1,
+        activo: true,
+      },
+      {
+        codigo: "RUC",
+        nombre: "RUC",
+        pais: "PE",
+        patron_regex: "^(10|15|17|20)[0-9]{9}$",
+        longitud_min: 11,
+        longitud_max: 11,
+        solo_digitos: true,
+        orden: 2,
+        activo: true,
+      },
+      {
+        codigo: "CE",
+        nombre: "Carné de Extranjería",
+        pais: "PE",
+        patron_regex: "^[A-Z0-9]{8,12}$",
+        longitud_min: 8,
+        longitud_max: 12,
+        solo_digitos: false,
+        orden: 3,
+        activo: true,
+      },
+    ],
+    campos_personalizados: [],
+    umbrales_segmentos: {
+      vip: {
+        nombre: "VIP",
+        color: "#F2A93B",
+        min_compras: 3,
+        min_monto_total: 1500,
+      },
+      recurrente: {
+        nombre: "Recurrente",
+        color: "#2AA8DE",
+        min_compras: 2,
+        dias_actividad: 180,
+      },
+      nuevo: {
+        nombre: "Nuevo",
+        color: "#3EC49B",
+        max_dias_primera_compra: 60,
+      },
+      en_riesgo: {
+        nombre: "En riesgo",
+        color: "#E05260",
+        dias_sin_servicio: 90,
+      },
+      prospecto: {
+        nombre: "Prospecto",
+        color: "#7B8A97",
+      },
+    },
+  };
+
+  const clientes_configuracion = [
+    {
+      id: TEST_IDS.CLIENTES_CFG_PRIMARY,
+      empresa_id: TEST_IDS.ORG_PRIMARY,
+      ...defaultClientSettings,
+      creado_en: isoAgo(referenceNowMs, { days: 60 }),
+      actualizado_en: isoAgo(referenceNowMs, { days: 5 }),
+      creado_por: TEST_IDS.USER_ADMIN,
+      actualizado_por: TEST_IDS.USER_ADMIN,
+      eliminado_en: null,
+    },
+  ];
+
+  const clientes = [
+    {
+      id: TEST_IDS.CLIENTE_1,
+      empresa_id: TEST_IDS.ORG_PRIMARY,
+      tipo_persona: "empresa",
+      nombre_completo: "Clínica San Gabriel",
+      nombres: null,
+      apellidos: null,
+      razon_social: "Clínica San Gabriel SAC",
+      nombre_comercial: "Clínica San Gabriel",
+      documento_tipo: "RUC",
+      documento_numero: "20512345678",
+      documento_normalizado: "20512345678",
+      origen: "referido",
+      telefono: "+51991112233",
+      correo: "contacto@clinicasangabriel.test",
+      direccion: "Av. Javier Prado Este 1234",
+      distrito: "San Isidro",
+      referencia: "Frente al parque",
+      latitud: -12.0931,
+      longitud: -77.0322,
+      notas: "Atención prioritaria en horario nocturno",
+      campos_personalizados: {},
+      segmento_calculado: "vip",
+      segmento_manual: null,
+      creado_en: isoAgo(referenceNowMs, { days: 45 }),
+      actualizado_en: isoAgo(referenceNowMs, { days: 4 }),
+      creado_por: TEST_IDS.USER_ADMIN,
+      actualizado_por: TEST_IDS.USER_OPERATOR,
+      eliminado_en: null,
+    },
+    {
+      id: TEST_IDS.CLIENTE_2,
+      empresa_id: TEST_IDS.ORG_PRIMARY,
+      tipo_persona: "persona",
+      nombre_completo: "Luciana Vega Paredes",
+      nombres: "Luciana",
+      apellidos: "Vega Paredes",
+      razon_social: null,
+      nombre_comercial: null,
+      documento_tipo: "DNI",
+      documento_numero: "45112233",
+      documento_normalizado: "45112233",
+      origen: "whatsapp",
+      telefono: "+51982223344",
+      correo: "luciana.vega@vittkly.test",
+      direccion: "Calle Los Pinos 240",
+      distrito: "Miraflores",
+      referencia: "Dpto 502",
+      latitud: -12.1191,
+      longitud: -77.0282,
+      notas: "Prefiere confirmación por WhatsApp",
+      campos_personalizados: {},
+      segmento_calculado: "prospecto",
+      segmento_manual: null,
+      creado_en: isoAgo(referenceNowMs, { days: 12 }),
+      actualizado_en: isoAgo(referenceNowMs, { days: 12 }),
+      creado_por: TEST_IDS.USER_ADMIN,
+      actualizado_por: TEST_IDS.USER_ADMIN,
+      eliminado_en: null,
+    },
+    {
+      id: TEST_IDS.CLIENTE_SEC,
+      empresa_id: TEST_IDS.ORG_SECONDARY,
+      tipo_persona: "empresa",
+      nombre_completo: "Cliente Exclusivo Express",
+      nombres: null,
+      apellidos: null,
+      razon_social: "Cliente Exclusivo Express SAC",
+      nombre_comercial: "Cliente Exclusivo Express",
+      documento_tipo: "RUC",
+      documento_numero: "20599887766",
+      documento_normalizado: "20599887766",
+      origen: "web",
+      telefono: "+51973334455",
+      correo: "exclusivo@express.test",
+      direccion: "Av. Arequipa 500",
+      distrito: "Lince",
+      referencia: null,
+      latitud: null,
+      longitud: null,
+      notas: null,
+      campos_personalizados: {},
+      segmento_calculado: "nuevo",
+      segmento_manual: null,
+      creado_en: isoAgo(referenceNowMs, { days: 3 }),
+      actualizado_en: isoAgo(referenceNowMs, { days: 3 }),
+      creado_por: TEST_IDS.USER_MULTI,
+      actualizado_por: TEST_IDS.USER_MULTI,
+      eliminado_en: null,
+    },
+  ];
+
+  const cliente_telefonos = [
+    {
+      id: "77777777-7777-4777-8777-777777777801",
+      empresa_id: TEST_IDS.ORG_PRIMARY,
+      cliente_id: TEST_IDS.CLIENTE_1,
+      tipo: "oficina",
+      numero: "+51991112233",
+      numero_digitos: "51991112233",
+      etiqueta_contacto: "Recepción",
+      es_principal: true,
+      usos: ["whatsapp"],
+      creado_en: isoAgo(referenceNowMs, { days: 45 }),
+      eliminado_en: null,
+    },
+    {
+      id: "77777777-7777-4777-8777-777777777802",
+      empresa_id: TEST_IDS.ORG_PRIMARY,
+      cliente_id: TEST_IDS.CLIENTE_2,
+      tipo: "movil",
+      numero: "+51982223344",
+      numero_digitos: "51982223344",
+      etiqueta_contacto: null,
+      es_principal: true,
+      usos: ["whatsapp"],
+      creado_en: isoAgo(referenceNowMs, { days: 12 }),
+      eliminado_en: null,
+    },
+  ];
+
+  const cliente_correos = [
+    {
+      id: "77777777-7777-4777-8777-777777777811",
+      empresa_id: TEST_IDS.ORG_PRIMARY,
+      cliente_id: TEST_IDS.CLIENTE_1,
+      tipo: "facturacion",
+      correo: "contacto@clinicasangabriel.test",
+      etiqueta_contacto: "Administración",
+      es_principal: true,
+      usos: ["facturacion"],
+      creado_en: isoAgo(referenceNowMs, { days: 45 }),
+      eliminado_en: null,
+    },
+    {
+      id: "77777777-7777-4777-8777-777777777812",
+      empresa_id: TEST_IDS.ORG_PRIMARY,
+      cliente_id: TEST_IDS.CLIENTE_2,
+      tipo: "personal",
+      correo: "luciana.vega@vittkly.test",
+      etiqueta_contacto: null,
+      es_principal: true,
+      usos: [],
+      creado_en: isoAgo(referenceNowMs, { days: 12 }),
+      eliminado_en: null,
+    },
+  ];
+
+  const cliente_direcciones = [
+    {
+      id: "77777777-7777-4777-8777-777777777821",
+      empresa_id: TEST_IDS.ORG_PRIMARY,
+      cliente_id: TEST_IDS.CLIENTE_1,
+      tipo: "oficina",
+      direccion: "Av. Javier Prado Este 1234",
+      departamento: "Lima",
+      provincia: "Lima",
+      distrito: "San Isidro",
+      anillo_cobertura: null,
+      referencia: "Frente al parque",
+      latitud: -12.0931,
+      longitud: -77.0322,
+      es_principal: true,
+      creado_en: isoAgo(referenceNowMs, { days: 45 }),
+      eliminado_en: null,
+    },
+    {
+      id: "77777777-7777-4777-8777-777777777822",
+      empresa_id: TEST_IDS.ORG_PRIMARY,
+      cliente_id: TEST_IDS.CLIENTE_2,
+      tipo: "casa",
+      direccion: "Calle Los Pinos 240",
+      departamento: "Lima",
+      provincia: "Lima",
+      distrito: "Miraflores",
+      anillo_cobertura: null,
+      referencia: "Dpto 502",
+      latitud: -12.1191,
+      longitud: -77.0282,
+      es_principal: true,
+      creado_en: isoAgo(referenceNowMs, { days: 12 }),
+      eliminado_en: null,
+    },
+  ];
+
+  // Completed orders keep header Avisos bell at 0 real alerts while giving real KPI metrics to clients
+  const ordenes_trabajo = [
+    {
+      id: TEST_IDS.OT_1,
+      empresa_id: TEST_IDS.ORG_PRIMARY,
+      cliente_id: TEST_IDS.CLIENTE_1,
+      codigo: "OT-2041",
+      titulo: "Sanitización integral piso 2",
+      estado: "completada",
+      fecha_programada: isoAgo(referenceNowMs, { days: 8 }).slice(0, 10),
+      hora_inicio_estimada: "09:00:00",
+      completado_en: isoAgo(referenceNowMs, { days: 8 }),
+      monto_total: 1200,
+      moneda: "PEN",
+      distrito: "San Isidro",
+      creado_en: isoAgo(referenceNowMs, { days: 10 }),
+      eliminado_en: null,
+    },
+    {
+      id: TEST_IDS.OT_2,
+      empresa_id: TEST_IDS.ORG_PRIMARY,
+      cliente_id: TEST_IDS.CLIENTE_1,
+      codigo: "OT-2042",
+      titulo: "Desinfección quirófano auxiliar",
+      estado: "completada",
+      fecha_programada: isoAgo(referenceNowMs, { days: 20 }).slice(0, 10),
+      hora_inicio_estimada: "20:00:00",
+      completado_en: isoAgo(referenceNowMs, { days: 20 }),
+      monto_total: 850,
+      moneda: "PEN",
+      distrito: "San Isidro",
+      creado_en: isoAgo(referenceNowMs, { days: 22 }),
+      eliminado_en: null,
+    },
+  ];
+
+  const cotizaciones = [
+    {
+      id: TEST_IDS.COT_1,
+      empresa_id: TEST_IDS.ORG_PRIMARY,
+      cliente_id: TEST_IDS.CLIENTE_2,
+      codigo: "COT-1001",
+      titulo: "Limpieza profunda de departamento",
+      estado: "enviada",
+      fecha_emision: isoAgo(referenceNowMs, { days: 3 }).slice(0, 10),
+      total: 420,
+      moneda: "PEN",
+      creado_en: isoAgo(referenceNowMs, { days: 3 }),
+      eliminado_en: null,
+    },
+  ];
+
   return {
     authUsers,
     usuarios,
@@ -1393,6 +1990,7 @@ export function buildDefaultSeed(referenceNowMs = Date.now()) {
     cuentas,
     suscripciones,
     empresas,
+    empresa_configuracion,
     perfiles,
     permisos,
     perfil_permisos,
@@ -1400,6 +1998,24 @@ export function buildDefaultSeed(referenceNowMs = Date.now()) {
     invitaciones,
     solicitudes_salida,
     auditoria,
+    clientes_configuracion,
+    clientes,
+    cliente_telefonos,
+    cliente_correos,
+    cliente_direcciones,
+    cliente_sedes: [],
+    contratos: [],
+    servicios_tarifario: [],
+    cotizaciones,
+    cotizacion_items: [],
+    ordenes_trabajo,
+    plantillas_formulario: [],
+    respuestas_formulario: [],
+    evidencias_orden: [],
+    registros_tiempo: [],
+    casos_soporte: [],
+    preferencias_usuario: [],
+    bloqueos_modulo: [],
     staff_plataforma: [],
     modulos: [],
     intentos_ingreso: [],

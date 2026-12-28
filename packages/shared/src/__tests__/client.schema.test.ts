@@ -4,8 +4,13 @@ import {
   buildGoogleMapsUrl,
   buildTelHref,
   buildWhatsAppHref,
+  composePhoneNumber,
   createClientFormSchema,
   DEFAULT_CLIENT_CONFIG,
+  formatDocumentRuleHint,
+  getDefaultDocumentTypeCode,
+  isValidMobileForWhatsApp,
+  normalizeClientConfigFromJson,
   normalizeClientDocument,
   normalizePhoneDigits,
   parseGoogleMapsLocation,
@@ -154,6 +159,95 @@ describe('client.constants helpers', () => {
     );
     expect(validateDocumentNumber('AB1234567', ce)).toBeNull();
     expect(validateDocumentNumber('P12345', pas)).toBeNull();
+    expect(validateDocumentNumber('15123456789', ruc)).toBeNull();
+    expect(validateDocumentNumber('17123456789', ruc)).toBeNull();
+    expect(validateDocumentNumber('', dni)).toBeNull();
+    expect(validateDocumentNumber('123', undefined)).toBe('Ingresa un número de documento válido.');
+    expect(validateDocumentNumber('12345', undefined)).toBeNull();
+    expect(validateDocumentNumber('1234ABCD', dni)).toBe(
+      'El DNI debe tener exactamente 8 dígitos numéricos.',
+    );
+    expect(
+      validateDocumentNumber('12345', {
+        ...dni!,
+        patron_regex: '[broken(',
+      }),
+    ).toBe('El DNI debe tener exactamente 8 dígitos numéricos.');
+  });
+
+  it('covers composePhoneNumber, isValidMobileForWhatsApp, formatDocumentRuleHint, getDefaultDocumentTypeCode, and normalizeClientConfigFromJson', () => {
+    expect(composePhoneNumber('+51', '  ')).toBe('');
+    expect(composePhoneNumber('+51', '+56912345678')).toBe('+56912345678');
+    expect(composePhoneNumber('', '987654321')).toBe('+51 987654321');
+    expect(composePhoneNumber('+593', '991234567')).toBe('+593 991234567');
+
+    expect(splitPhonePrefix('')).toEqual({ prefix: '+51', localNumber: '' });
+    expect(splitPhonePrefix('51987654321')).toEqual({ prefix: '+51', localNumber: '987654321' });
+    expect(splitPhonePrefix('987654321')).toEqual({ prefix: '+51', localNumber: '987654321' });
+
+    expect(buildTelHref('')).toBeNull();
+    expect(buildTelHref('12345')).toBeNull();
+    expect(buildTelHref('987654321')).toBe('tel:+51987654321');
+    expect(buildTelHref('014445555')).toBe('tel:014445555');
+
+    expect(isValidMobileForWhatsApp('987654321')).toBe(true);
+    expect(isValidMobileForWhatsApp('51987654321')).toBe(true);
+    expect(isValidMobileForWhatsApp('+593991234567')).toBe(true);
+    expect(isValidMobileForWhatsApp('+51 01 4445555')).toBe(false);
+    expect(isValidMobileForWhatsApp('12345')).toBe(false);
+
+    expect(buildGoogleMapsUrl({})).toBeNull();
+    expect(buildGoogleMapsUrl({ latitud: 999, longitud: 0, direccion: 'Av. Sol 1' })).toContain(
+      'Per%C3%BA',
+    );
+    expect(
+      buildClientDisplayName({
+        tipo_persona: 'empresa',
+        razon_social: '',
+        nombre_comercial: 'NorteClean',
+      }),
+    ).toBe('NorteClean');
+
+    const dni = DEFAULT_CLIENT_CONFIG.tipos_documento.find((d) => d.codigo === 'DNI');
+    const ce = DEFAULT_CLIENT_CONFIG.tipos_documento.find((d) => d.codigo === 'CE');
+    expect(formatDocumentRuleHint(undefined)).toBe('');
+    expect(formatDocumentRuleHint(dni)).toBe('DNI: 8 dígitos');
+    expect(formatDocumentRuleHint(ce)).toBe('Carné de extranjería: 9 a 12 caracteres');
+
+    expect(getDefaultDocumentTypeCode('empresa', DEFAULT_CLIENT_CONFIG.tipos_documento)).toBe(
+      'RUC',
+    );
+    expect(getDefaultDocumentTypeCode('persona', DEFAULT_CLIENT_CONFIG.tipos_documento)).toBe(
+      'DNI',
+    );
+    expect(
+      getDefaultDocumentTypeCode('empresa', [
+        { ...DEFAULT_CLIENT_CONFIG.tipos_documento[1]!, activo: false },
+        DEFAULT_CLIENT_CONFIG.tipos_documento[0]!,
+      ]),
+    ).toBe('DNI');
+
+    expect(normalizeClientConfigFromJson(null)).toBe(DEFAULT_CLIENT_CONFIG);
+    const normalized = normalizeClientConfigFromJson({
+      tipos_telefono: [{ codigo: 'vip_tel', nombre: 'VIP', orden: 1 }, 'Urgencia', null],
+      tipos_documento: [
+        { codigo: 'RUT', nombre: 'RUT', pais: 'CL', longitud_min: 7, longitud_max: 12 },
+      ],
+      campos_personalizados: [
+        { nombre: 'Tiene mascota', tipo: 'bool', orden: 2 },
+        { nombre: 'Desconocido', tipo: 'raro', orden: 1 },
+        { nombre: 'Área', tipo: 'medida', unidades: ['m²', 'ft²'], orden: 3 },
+        { nombre: '' },
+      ],
+    });
+    expect(normalized.tipos_telefono.map((o) => o.codigo)).toEqual(['vip_tel', 'urgencia']);
+    expect(normalized.tipos_documento[0]?.codigo).toBe('RUT');
+    expect(normalized.campos_personalizados.map((c) => [c.codigo, c.tipo])).toEqual([
+      ['desconocido', 'texto'],
+      ['tiene_mascota', 'bool'],
+      ['area', 'medida'],
+    ]);
+    expect(normalized.campos_personalizados[2]?.unidad_default).toBe('m²');
   });
 });
 
@@ -267,5 +361,70 @@ describe('createClientFormSchema', () => {
       },
     });
     expect(valid.success).toBe(true);
+
+    const invalidNum = schema.safeParse({
+      ...basePersonaValues(),
+      campos_personalizados: {
+        area: { valor: 'no-num', unidad: 'm²' },
+      },
+    });
+    expect(invalidNum.success).toBe(false);
+  });
+
+  it('rejects empresa without razon_social, validates partial address rows, and ignores inactive custom fields', () => {
+    const schema = createClientFormSchema({
+      ...DEFAULT_CLIENT_CONFIG,
+      campos_personalizados: [
+        {
+          codigo: 'legado',
+          nombre: 'Campo inactivo',
+          tipo: 'texto',
+          obligatorio: true,
+          activo: false,
+        },
+      ],
+    });
+
+    const missingRazon = schema.safeParse({
+      ...basePersonaValues(),
+      tipo_persona: 'empresa',
+      razon_social: '   ',
+    });
+    expect(missingRazon.success).toBe(false);
+    if (!missingRazon.success) {
+      expect(missingRazon.error.issues.some((i) => i.path[0] === 'razon_social')).toBe(true);
+    }
+
+    const badAddress = schema.safeParse({
+      ...basePersonaValues(),
+      direcciones: [
+        {
+          clientKey: 'dir-1',
+          tipo: 'Casa',
+          direccion: 'A',
+          departamento: 'Lima',
+          provincia: 'Lima',
+          distrito: 'Miraflores',
+          anillo_cobertura: '',
+          referencia: '',
+          latitud: '-12,1219',
+          longitud: '-77,0297',
+          es_principal: true,
+        },
+      ],
+    });
+    expect(badAddress.success).toBe(false);
+    if (!badAddress.success) {
+      const paths = badAddress.error.issues.map((i) => i.path.join('.'));
+      expect(paths).toContain('direcciones.0.direccion');
+      expect(paths).not.toContain('direcciones.0.latitud');
+      expect(paths).not.toContain('direcciones.0.longitud');
+    }
+
+    const invalidClientId = schema.safeParse({
+      ...basePersonaValues(),
+      clienteId: 'no-es-uuid',
+    });
+    expect(invalidClientId.success).toBe(false);
   });
 });

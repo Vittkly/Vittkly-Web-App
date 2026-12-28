@@ -108,6 +108,7 @@ test.describe("F1 — Dashboard Shell UI/UX Polish (R1)", () => {
 
     const drawer = page.getByRole("dialog");
     await expect(drawer).toBeVisible();
+    await drawer.getByRole("button", { name: /Mi cuenta/i }).click();
     await expect(drawer.getByText(/Cerrar sesión/i)).toBeVisible();
   });
 
@@ -137,7 +138,7 @@ test.describe("F1 — Dashboard Shell UI/UX Polish (R1)", () => {
     ).toBeHidden();
   });
 
-  test("T1-F1-06: non-admin operator cannot see Configuraciones and is redirected away from /dashboard/configuraciones", async ({
+  test("T1-F1-06: non-admin operator only gets Seguridad under Configuraciones and is redirected there", async ({
     page,
   }) => {
     await setViewportMode(page, "desktop");
@@ -146,12 +147,14 @@ test.describe("F1 — Dashboard Shell UI/UX Polish (R1)", () => {
     const sidebar = page.locator(
       'aside[aria-label="Menú principal de la empresa"]',
     );
-    await expect(
-      sidebar.getByRole("link", { name: "Configuraciones" }),
-    ).toHaveCount(0);
+    const configLink = sidebar.getByRole("link", { name: "Configuraciones" });
+    await expect(configLink).toHaveAttribute(
+      "href",
+      "/dashboard/configuraciones/seguridad",
+    );
 
     await page.goto("/dashboard/configuraciones");
-    await expect(page).not.toHaveURL(/\/dashboard\/configuraciones/);
+    await expect(page).toHaveURL(/\/dashboard\/configuraciones\/seguridad/);
   });
 
   // =========================================================================
@@ -231,14 +234,18 @@ test.describe("F1 — Dashboard Shell UI/UX Polish (R1)", () => {
   }) => {
     await setViewportMode(page, "desktop");
     await loginViaUi(page, TEST_PERSONAS.admin);
-    await page.goto("/dashboard/clientes");
+    await page.goto("/dashboard/cotizaciones");
 
     const sidebar = page.locator(
       'aside[aria-label="Menú principal de la empresa"]',
     );
     const ventasBtn = sidebar.getByRole("button", { name: /Ventas/i });
     await expect(ventasBtn).toHaveAttribute("aria-expanded", "true");
-    await expect(page.getByRole("main").getByText("Pronto")).toBeVisible();
+    await expect(
+      page
+        .getByRole("main")
+        .getByText(/Módulo en preparación • Próximamente disponible/i),
+    ).toBeVisible();
   });
 
   test("T2-F1-06: static token audit confirms 0 literal HEX, 0 text-kleanly, and 0 text-white contrast traps in shell components", async () => {

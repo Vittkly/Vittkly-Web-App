@@ -8,6 +8,7 @@ const mockInitializeOrganizationContext = vi.fn();
 const mockSignInWithPassword = vi.fn();
 const mockSignOut = vi.fn();
 const mockLimit = vi.fn();
+const mockGetAal = vi.fn();
 
 vi.mock("next/navigation", () => ({
   redirect: (url: string) => mockRedirect(url),
@@ -37,9 +38,7 @@ vi.mock("@/lib/supabase/server", () => ({
         mockSignInWithPassword(...args),
       signOut: (...args: unknown[]) => mockSignOut(...args),
       mfa: {
-        getAuthenticatorAssuranceLevel: async () => ({
-          data: { currentLevel: "aal1", nextLevel: "aal1" },
-        }),
+        getAuthenticatorAssuranceLevel: () => mockGetAal(),
       },
     },
     from: () => ({
@@ -71,6 +70,9 @@ describe("loginAction — consistencia entre /login y /accesos", () => {
     });
     mockLimit.mockResolvedValue({
       data: [{ id: "mem-mob-1" }],
+    });
+    mockGetAal.mockResolvedValue({
+      data: { currentLevel: "aal1", nextLevel: "aal1" },
     });
   });
 
@@ -104,5 +106,23 @@ describe("loginAction — consistencia entre /login y /accesos", () => {
 
     expect(mockSignOut).not.toHaveBeenCalled();
     expect(mockRedirect).toHaveBeenCalledWith("/dashboard");
+  });
+
+  it("redirige a /verificar-2fa cuando nextLevel es aal2 y currentLevel no es aal2", async () => {
+    mockGetAal.mockResolvedValueOnce({
+      data: { currentLevel: "aal1", nextLevel: "aal2" },
+    });
+
+    const formData = new FormData();
+    formData.set("email", "admin@vittkly.com");
+    formData.set("password", "SecretPass123!");
+
+    await expect(loginAction({}, formData)).rejects.toThrow(
+      "NEXT_REDIRECT:/verificar-2fa",
+    );
+
+    expect(mockSignOut).not.toHaveBeenCalled();
+    expect(mockInitializeOrganizationContext).not.toHaveBeenCalled();
+    expect(mockRedirect).toHaveBeenCalledWith("/verificar-2fa");
   });
 });

@@ -43,12 +43,33 @@ const RELATIONS = {
   auditoria: {
     usuarios: { table: "usuarios", localKey: "usuario_id", foreignKey: "id" },
   },
+  cotizaciones: {
+    clientes: { table: "clientes", localKey: "cliente_id", foreignKey: "id" },
+  },
+  ordenes_trabajo: {
+    clientes: { table: "clientes", localKey: "cliente_id", foreignKey: "id" },
+  },
+  clientes: {
+    cliente_telefonos: {
+      table: "cliente_telefonos",
+      localKey: "id",
+      foreignKey: "cliente_id",
+    },
+    cliente_correos: {
+      table: "cliente_correos",
+      localKey: "id",
+      foreignKey: "cliente_id",
+    },
+    cliente_direcciones: {
+      table: "cliente_direcciones",
+      localKey: "id",
+      foreignKey: "cliente_id",
+    },
+  },
 };
 
 function base64UrlEncode(input) {
-  return Buffer.from(
-    typeof input === "string" ? input : JSON.stringify(input),
-  )
+  return Buffer.from(typeof input === "string" ? input : JSON.stringify(input))
     .toString("base64")
     .replace(/=/g, "")
     .replace(/\+/g, "-")
@@ -57,7 +78,8 @@ function base64UrlEncode(input) {
 
 function base64UrlDecode(str) {
   const padded = str.replace(/-/g, "+").replace(/_/g, "/");
-  const pad = padded.length % 4 === 0 ? "" : "=".repeat(4 - (padded.length % 4));
+  const pad =
+    padded.length % 4 === 0 ? "" : "=".repeat(4 - (padded.length % 4));
   return Buffer.from(padded + pad, "base64").toString("utf8");
 }
 
@@ -155,14 +177,22 @@ function parseSelectSpec(selectStr) {
         includeAll = true;
       } else {
         const cleanCol = token.includes(":") ? token.split(":")[1] : token;
-        columns.push({ raw: token, col: cleanCol.trim(), alias: token.includes(":") ? token.split(":")[0].trim() : cleanCol.trim() });
+        columns.push({
+          raw: token,
+          col: cleanCol.trim(),
+          alias: token.includes(":")
+            ? token.split(":")[0].trim()
+            : cleanCol.trim(),
+        });
       }
       continue;
     }
 
     const head = token.slice(0, parenIdx).trim();
     const lastParen = token.lastIndexOf(")");
-    const inner = token.slice(parenIdx + 1, lastParen > parenIdx ? lastParen : undefined).trim();
+    const inner = token
+      .slice(parenIdx + 1, lastParen > parenIdx ? lastParen : undefined)
+      .trim();
     const isInner = head.includes("!inner");
     const headNoHint = head.replace(/!(inner|left)/g, "").trim();
     let outputKey = headNoHint;
@@ -172,7 +202,16 @@ function parseSelectSpec(selectStr) {
       outputKey = alias.trim();
       const target = fkOrTable.trim();
       if (target.endsWith("_id")) {
-        relationName = target === "usuario_id" ? "usuarios" : target === "perfil_id" ? "perfiles" : target === "empresa_id" ? "empresas" : target === "membresia_id" ? "membresias" : target;
+        relationName =
+          target === "usuario_id"
+            ? "usuarios"
+            : target === "perfil_id"
+              ? "perfiles"
+              : target === "empresa_id"
+                ? "empresas"
+                : target === "membresia_id"
+                  ? "membresias"
+                  : target;
       } else {
         relationName = target;
       }
@@ -208,15 +247,23 @@ function projectRow(row, tableName, spec, dbState) {
     }
     const targetRows = dbState[relMeta.table] || [];
     const localVal = row[relMeta.localKey];
-    const matched = localVal == null
-      ? null
-      : targetRows.find((r) => String(r[relMeta.foreignKey]) === String(localVal)) || null;
+    const matched =
+      localVal == null
+        ? null
+        : targetRows.find(
+            (r) => String(r[relMeta.foreignKey]) === String(localVal),
+          ) || null;
 
     if (!matched) {
       if (rel.isInner) return null;
       result[rel.outputKey] = null;
     } else {
-      const projectedChild = projectRow(matched, relMeta.table, rel.nested, dbState);
+      const projectedChild = projectRow(
+        matched,
+        relMeta.table,
+        rel.nested,
+        dbState,
+      );
       if (rel.isInner && projectedChild === null) return null;
       result[rel.outputKey] = projectedChild;
     }
@@ -232,7 +279,12 @@ function coerceComparable(a, b) {
     if (b === "true") return a === true;
     if (b === "false") return a === false;
   }
-  if (typeof a === "number" && typeof b === "string" && b !== "" && !Number.isNaN(Number(b))) {
+  if (
+    typeof a === "number" &&
+    typeof b === "string" &&
+    b !== "" &&
+    !Number.isNaN(Number(b))
+  ) {
     return a === Number(b);
   }
   return String(a) === String(b);
@@ -274,13 +326,21 @@ function evaluateOp(rowVal, rawOpExpr) {
       matched = rowVal != null && String(rowVal) > val;
       break;
     case "gte":
-      matched = rowVal != null && (typeof rowVal === "number" ? rowVal >= Number(val) : String(rowVal) >= val);
+      matched =
+        rowVal != null &&
+        (typeof rowVal === "number"
+          ? rowVal >= Number(val)
+          : String(rowVal) >= val);
       break;
     case "lt":
       matched = rowVal != null && String(rowVal) < val;
       break;
     case "lte":
-      matched = rowVal != null && (typeof rowVal === "number" ? rowVal <= Number(val) : String(rowVal) <= val);
+      matched =
+        rowVal != null &&
+        (typeof rowVal === "number"
+          ? rowVal <= Number(val)
+          : String(rowVal) <= val);
       break;
     case "like":
       matched = matchLikePattern(rowVal, val, false);
@@ -302,10 +362,18 @@ function evaluateOp(rowVal, rawOpExpr) {
       break;
     }
     case "cs": {
-      const inner = val.replace(/^\{/, "").replace(/\}$/, "").replace(/^\[/, "").replace(/\]$/, "");
-      const needles = splitTopLevel(inner).map((s) => s.replace(/^"(.*)"$/, "$1"));
+      const inner = val
+        .replace(/^\{/, "")
+        .replace(/\}$/, "")
+        .replace(/^\[/, "")
+        .replace(/\]$/, "");
+      const needles = splitTopLevel(inner).map((s) =>
+        s.replace(/^"(.*)"$/, "$1"),
+      );
       if (Array.isArray(rowVal)) {
-        matched = needles.every((n) => rowVal.some((v) => coerceComparable(v, n)));
+        matched = needles.every((n) =>
+          rowVal.some((v) => coerceComparable(v, n)),
+        );
       }
       break;
     }
@@ -338,7 +406,11 @@ function evaluateLogicalExpr(row, exprStr) {
 function applyFilters(rows, searchParams) {
   const filters = [];
   for (const [key, value] of searchParams.entries()) {
-    if (["select", "order", "limit", "offset", "on_conflict", "columns"].includes(key)) {
+    if (
+      ["select", "order", "limit", "offset", "on_conflict", "columns"].includes(
+        key,
+      )
+    ) {
       continue;
     }
     if (key === "or" || key === "and") {
@@ -474,7 +546,8 @@ export function createMockSupabaseServer() {
         return {
           id: inv.id,
           empresa_id: inv.empresa_id,
-          empresa_nombre: emp?.nombre_comercial || emp?.razon_social || "Empresa",
+          empresa_nombre:
+            emp?.nombre_comercial || emp?.razon_social || "Empresa",
           perfil_id: inv.perfil_id,
           perfil_nombre: perf?.nombre || "Colaborador",
           invitador_nombre: "Administrador",
@@ -485,6 +558,20 @@ export function createMockSupabaseServer() {
         };
       });
 
+    const primaryMembership = activeMemberships[0] || null;
+    const primaryEmpresa = primaryMembership
+      ? dbState.empresas.find((e) => e.id === primaryMembership.empresa_id)
+      : null;
+    const primaryCuenta = primaryEmpresa
+      ? dbState.cuentas.find((c) => c.id === primaryEmpresa.cuenta_id)
+      : dbState.cuentas[0];
+    const primarySub = primaryCuenta
+      ? dbState.suscripciones.find((s) => s.cuenta_id === primaryCuenta.id)
+      : null;
+    const primaryPlan = primarySub
+      ? dbState.planes.find((p) => p.id === primarySub.plan_id)
+      : dbState.planes[0];
+
     return {
       usuario: {
         id: userId,
@@ -494,12 +581,15 @@ export function createMockSupabaseServer() {
         prueba_usada_en: usuarioRow?.prueba_usada_en || null,
       },
       cuenta_actual: {
-        cuenta_id: TEST_IDS.CUENTA_PRIMARY,
-        cuenta_nombre: "Cuenta Vitta Kleanly",
-        plan_codigo: "empresa",
-        plan_nombre: "Empresa",
-        precio_mensual_centimos: 29900,
-        empresa_actual_nombre: "Vitta Kleanly",
+        cuenta_id: primaryCuenta?.id || TEST_IDS.CUENTA_PRIMARY,
+        cuenta_nombre: primaryCuenta?.nombre || "Cuenta Principal",
+        plan_codigo: primaryPlan?.codigo || "empresa",
+        plan_nombre: primaryPlan?.nombre || "Empresa",
+        precio_mensual_centimos: primaryPlan?.precio_mensual_centimos ?? 29900,
+        empresa_actual_nombre:
+          primaryEmpresa?.nombre_comercial ||
+          primaryEmpresa?.razon_social ||
+          "Vitta Kleanly",
       },
       empresas_propias: activeMemberships
         .filter((m) => m.es_propietario)
@@ -515,7 +605,8 @@ export function createMockSupabaseServer() {
     if (req.method === "OPTIONS") {
       res.writeHead(204, {
         "Access-Control-Allow-Origin": "*",
-        "Access-Control-Allow-Methods": "GET,POST,PATCH,PUT,DELETE,HEAD,OPTIONS",
+        "Access-Control-Allow-Methods":
+          "GET,POST,PATCH,PUT,DELETE,HEAD,OPTIONS",
         "Access-Control-Allow-Headers": "*",
       });
       res.end();
@@ -540,7 +631,10 @@ export function createMockSupabaseServer() {
             : Date.now();
         dbState = buildDefaultSeed(refMs);
         activeSessions.clear();
-        sendJson(res, 200, { ok: true, auditoriaCount: dbState.auditoria.length });
+        sendJson(res, 200, {
+          ok: true,
+          auditoriaCount: dbState.auditoria.length,
+        });
         return;
       }
 
@@ -570,7 +664,9 @@ export function createMockSupabaseServer() {
 
         let authUser = null;
         if (grantType === "password") {
-          const email = String(body.email || "").trim().toLowerCase();
+          const email = String(body.email || "")
+            .trim()
+            .toLowerCase();
           const password = String(body.password || "");
           authUser = dbState.authUsers.find(
             (u) => u.email.toLowerCase() === email && u.password === password,
@@ -583,7 +679,10 @@ export function createMockSupabaseServer() {
             return;
           }
         } else if (grantType === "refresh_token") {
-          const userId = String(body.refresh_token || "").replace("refresh-", "");
+          const userId = String(body.refresh_token || "").replace(
+            "refresh-",
+            "",
+          );
           authUser =
             dbState.authUsers.find((u) => u.id === userId) ||
             dbState.authUsers[0];
@@ -656,9 +755,9 @@ export function createMockSupabaseServer() {
               200,
               Boolean(
                 authUser &&
-                  dbState.staff_plataforma.some(
-                    (s) => s.usuario_id === authUser.id && s.activo,
-                  ),
+                dbState.staff_plataforma.some(
+                  (s) => s.usuario_id === authUser.id && s.activo,
+                ),
               ),
             );
             return;
@@ -706,6 +805,44 @@ export function createMockSupabaseServer() {
               acceso_web: true,
             });
             return;
+          case "registrar_bloqueo_modulo": {
+            dbState.bloqueos_modulo.push({
+              id: randomUUID(),
+              empresa_id: body.p_empresa_id,
+              usuario_id: authUser?.id || null,
+              modulo_codigo: body.p_modulo_codigo,
+              creado_en: new Date().toISOString(),
+            });
+            sendJson(res, 200, null);
+            return;
+          }
+          case "guardar_preferencias_menu": {
+            if (!authUser) {
+              sendJson(res, 401, { message: "Unauthorized" });
+              return;
+            }
+            const existingPref = dbState.preferencias_usuario.find(
+              (p) => p.usuario_id === authUser.id,
+            );
+            if (existingPref) {
+              if (body.p_menu_contraido !== undefined) {
+                existingPref.menu_contraido = Boolean(body.p_menu_contraido);
+              }
+              if (body.p_grupos_abiertos !== undefined) {
+                existingPref.grupos_abiertos = body.p_grupos_abiertos;
+              }
+              existingPref.actualizado_en = new Date().toISOString();
+            } else {
+              dbState.preferencias_usuario.push({
+                usuario_id: authUser.id,
+                menu_contraido: Boolean(body.p_menu_contraido),
+                grupos_abiertos: body.p_grupos_abiertos ?? {},
+                actualizado_en: new Date().toISOString(),
+              });
+            }
+            sendJson(res, 200, { ok: true });
+            return;
+          }
           default:
             sendJson(res, 404, {
               code: "PGRST202",
@@ -728,11 +865,16 @@ export function createMockSupabaseServer() {
 
         const prefer = String(req.headers.prefer || "");
         const accept = String(req.headers.accept || "");
-        const wantsObject = accept.includes("application/vnd.pgrst.object+json");
+        const wantsObject = accept.includes(
+          "application/vnd.pgrst.object+json",
+        );
         const wantsExactCount = prefer.includes("count=exact");
 
         if (req.method === "GET" || req.method === "HEAD") {
-          const filtered = applyFilters(dbState[tableName], reqUrl.searchParams);
+          const filtered = applyFilters(
+            dbState[tableName],
+            reqUrl.searchParams,
+          );
           const ordered = applyOrdering(
             filtered,
             reqUrl.searchParams.get("order"),
@@ -787,7 +929,8 @@ export function createMockSupabaseServer() {
                 code: "PGRST116",
                 details: `The result contains ${sliced.length} rows`,
                 hint: null,
-                message: "JSON object requested, multiple (or no) rows returned",
+                message:
+                  "JSON object requested, multiple (or no) rows returned",
               });
               return;
             }
@@ -802,11 +945,15 @@ export function createMockSupabaseServer() {
         if (req.method === "PATCH") {
           const body = (await readBody(req)) || {};
           const matched = applyFilters(dbState[tableName], reqUrl.searchParams);
+          const nowIso = new Date().toISOString();
           for (const row of matched) {
             Object.assign(row, body);
+            if ("actualizado_en" in row && body.actualizado_en === undefined) {
+              row.actualizado_en = nowIso;
+            }
           }
           if (prefer.includes("return=representation")) {
-            sendJson(res, 200, matched);
+            sendJson(res, 200, wantsObject ? matched[0] || null : matched);
           } else {
             sendJson(res, 204, null);
           }
@@ -816,12 +963,33 @@ export function createMockSupabaseServer() {
         if (req.method === "POST") {
           const body = await readBody(req);
           const items = Array.isArray(body) ? body : [body];
+          const conflictParam = reqUrl.searchParams.get("on_conflict");
+          const conflictCols = conflictParam
+            ? conflictParam
+                .split(",")
+                .map((c) => c.trim())
+                .filter(Boolean)
+            : [];
+          const nowIso = new Date().toISOString();
           const inserted = items.map((item) => {
-            const rec = { id: randomUUID(), ...item };
-            if (prefer.includes("resolution=merge-duplicates") && rec.id) {
-              const idx = dbState[tableName].findIndex((r) => r.id === rec.id);
+            const rec = {
+              id: randomUUID(),
+              creado_en: nowIso,
+              actualizado_en: nowIso,
+              eliminado_en: null,
+              ...item,
+            };
+            if (prefer.includes("resolution=merge-duplicates")) {
+              const idx = dbState[tableName].findIndex((r) =>
+                conflictCols.length > 0
+                  ? conflictCols.every((c) => String(r[c]) === String(rec[c]))
+                  : rec.id && r.id === rec.id,
+              );
               if (idx >= 0) {
-                dbState[tableName][idx] = { ...dbState[tableName][idx], ...rec };
+                dbState[tableName][idx] = {
+                  ...dbState[tableName][idx],
+                  ...rec,
+                };
                 return dbState[tableName][idx];
               }
             }
@@ -840,13 +1008,17 @@ export function createMockSupabaseServer() {
           const matched = new Set(
             applyFilters(dbState[tableName], reqUrl.searchParams),
           );
-          dbState[tableName] = dbState[tableName].filter((r) => !matched.has(r));
+          dbState[tableName] = dbState[tableName].filter(
+            (r) => !matched.has(r),
+          );
           sendJson(res, 204, null);
           return;
         }
       }
 
-      sendJson(res, 404, { error: `Unhandled route: ${req.method} ${pathname}` });
+      sendJson(res, 404, {
+        error: `Unhandled route: ${req.method} ${pathname}`,
+      });
     } catch (err) {
       sendJson(res, 500, {
         error: err instanceof Error ? err.message : "Internal mock error",

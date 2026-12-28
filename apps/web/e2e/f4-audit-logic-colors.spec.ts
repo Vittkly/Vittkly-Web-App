@@ -47,7 +47,7 @@ test.describe("F4 — Audit Logic, Messages, Actor Resolution & Semantic Colors 
       for (const row of rows) {
         const text = (row.textContent || "").toLowerCase();
         const badge = row.querySelector(
-          "span[class*='rounded']",
+          "td:nth-child(4) span[class*='rounded']",
         ) as HTMLElement | null;
         if (!badge) continue;
         const badgeText = (badge.innerText || "").trim().toLowerCase();
@@ -57,18 +57,18 @@ test.describe("F4 — Audit Logic, Messages, Actor Resolution & Semantic Colors 
           color: cs.color,
           classes: badge.className,
         };
-        if (badgeText.includes("cre") || text.includes("creó la orden")) {
+        if (badgeText.includes("creaci") || text.includes("creó la orden")) {
           badgeStyles.success = badgeStyles.success || info;
         } else if (
-          badgeText.includes("edit") ||
+          badgeText.includes("edici") ||
           badgeText.includes("actualiz")
         ) {
           badgeStyles.primary = badgeStyles.primary || info;
-        } else if (badgeText.includes("suspend")) {
+        } else if (badgeText.includes("suspens")) {
           badgeStyles.warning = badgeStyles.warning || info;
         } else if (
           badgeText.includes("desvinc") ||
-          badgeText.includes("anul")
+          badgeText.includes("anulaci")
         ) {
           badgeStyles.danger = badgeStyles.danger || info;
         }
@@ -111,11 +111,11 @@ test.describe("F4 — Audit Logic, Messages, Actor Resolution & Semantic Colors 
     await setViewportMode(page, "desktop");
     await loginAndOpenActivityTab(page, TEST_PERSONAS.admin);
 
-    const main = page.getByRole("main");
-    await expect(main.getByText(/Mateo Paredes/i).first()).toBeVisible();
-    await expect(main.getByText(/Técnico de campo/i).first()).toBeVisible();
+    const tbody = page.locator("main tbody");
+    await expect(tbody.getByText(/Mateo Paredes/i).first()).toBeVisible();
+    await expect(tbody.getByText(/Técnico de campo/i).first()).toBeVisible();
 
-    const bodyText = await main.locator("tbody").innerText();
+    const bodyText = await tbody.innerText();
     expect(bodyText).not.toMatch(/\bundefined\b|\bnull\b|\[object Object\]/);
   });
 
@@ -125,16 +125,16 @@ test.describe("F4 — Audit Logic, Messages, Actor Resolution & Semantic Colors 
     await setViewportMode(page, "desktop");
     await loginAndOpenActivityTab(page, TEST_PERSONAS.admin);
 
-    const main = page.getByRole("main");
-    await expect(main.getByText(/OT-2041/).first()).toBeVisible();
-    await expect(main.getByText(/Clínica San Gabriel/).first()).toBeVisible();
+    const tbody = page.locator("main tbody");
+    await expect(tbody.getByText(/OT-2041/).first()).toBeVisible();
+    await expect(tbody.getByText(/Clínica San Gabriel/).first()).toBeVisible();
     // Should not fall back to generic raw table names
     await expect(
-      main.getByText(/Actualizó registro en ordenes_trabajo/i),
+      tbody.getByText(/Actualizó registro en ordenes_trabajo/i),
     ).toHaveCount(0);
-    await expect(main.getByText(/Actualizó registro en clientes/i)).toHaveCount(
-      0,
-    );
+    await expect(
+      tbody.getByText(/Actualizó registro en clientes/i),
+    ).toHaveCount(0);
   });
 
   test("T1-F4-05: desvinculada and unlinked actors resolve to real actor names instead of 'Sistema / Administrador'", async ({

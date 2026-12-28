@@ -4,10 +4,12 @@ import {
   CANONICAL_MODULE_CODES,
   CANONICAL_PROCESSES,
   PLANS_CATALOG,
+  getCanonicalModuleMeta,
   getFirstAllowedDashboardPath,
   getPlanModuleCodes,
   getRequiredPlanBadgeLabel,
   getRequiredPlanTooltip,
+  isCanonicalModuleCode,
   isModuleIncludedInPlan,
   isModuleVisibleForOperationModel,
   isTenantAdminRole,
@@ -151,6 +153,50 @@ describe('modules-manifest', () => {
       'biblioteca_academia',
       'sitio_web_reservas',
     ]);
+
+    expect(
+      normalizeModuleCodesToCanonical([
+        'convenios',
+        'postventa',
+        'caja',
+        'biblioteca',
+        'sitio-web',
+        'finanzas',
+      ]),
+    ).toEqual([
+      'post_venta',
+      'cobranzas',
+      'comprobantes',
+      'liquidaciones',
+      'caja_bancos',
+      'rentabilidad',
+      'biblioteca_academia',
+      'sitio_web_reservas',
+    ]);
+  });
+
+  it('enforces uniqueness across codes, slugs, hrefs, shortHeaderCodes, contiguous orden, and alias resolution', () => {
+    expect(new Set(CANONICAL_MODULES.map((m) => m.code)).size).toBe(23);
+    expect(new Set(CANONICAL_MODULES.map((m) => m.slug)).size).toBe(23);
+    expect(new Set(CANONICAL_MODULES.map((m) => m.href)).size).toBe(23);
+    expect(new Set(CANONICAL_MODULES.map((m) => m.shortHeaderCode)).size).toBe(23);
+    expect(CANONICAL_MODULES.map((m) => m.orden)).toEqual(
+      Array.from({ length: 23 }, (_, i) => i + 1),
+    );
+
+    for (const mod of CANONICAL_MODULES) {
+      expect(isCanonicalModuleCode(mod.code)).toBe(true);
+      expect(getCanonicalModuleMeta(mod.code)?.href).toBe(mod.href);
+      expect(resolveModuleBySlug(mod.slug)?.code).toBe(mod.code);
+      for (const alias of mod.aliasSlugs) {
+        expect(resolveModuleBySlug(alias)?.code).toBe(mod.code);
+      }
+    }
+
+    expect(isCanonicalModuleCode('inexistente')).toBe(false);
+    expect(getCanonicalModuleMeta('inexistente')).toBeNull();
+    expect(resolveModuleBySlug('   ')).toBeNull();
+    expect(isModuleVisibleForOperationModel('contrato', 'modelo_desconocido')).toBe(true);
   });
 
   it('computes firstAllowedDashboardPath in strict Sidebar order and returns null for 0 modules', () => {

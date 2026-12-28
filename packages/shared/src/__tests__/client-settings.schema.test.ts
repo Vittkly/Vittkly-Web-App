@@ -10,6 +10,7 @@ import {
   ClientSegmentThresholdsSchema,
   ClientSettingsInUseMapSchema,
   ClientSettingsSchema,
+  compileSafeRegex,
   DEFAULT_CLIENT_SETTINGS,
   DEFAULT_ORIGENES_CLIENTE,
   DEFAULT_TIPOS_CORREO,
@@ -181,6 +182,11 @@ describe('client-settings.schema (VIT-105)', () => {
         longitud_max: 8,
       });
       expect(reversedLengths.success).toBe(false);
+
+      // Guards against nested quantifier ReDoS patterns and overly long regexes
+      expect(compileSafeRegex('(a+)+')).toBeNull();
+      expect(compileSafeRegex('a'.repeat(201))).toBeNull();
+      expect(compileSafeRegex('^[0-9]{8}$')).toBeInstanceOf(RegExp);
     });
 
     it('rejects duplicate document codes and requires at least 1 active document type', () => {
@@ -333,6 +339,44 @@ describe('client-settings.schema (VIT-105)', () => {
         medidaField,
       ]);
       expect(listValidation.success).toBe(true);
+
+      const numeroField: ClientCustomField = {
+        codigo: 'pisos',
+        nombre: 'Número de pisos',
+        tipo: 'numero',
+        obligatorio: false,
+        orden: 6,
+        activo: true,
+      };
+      expect(validateCustomFieldValue(numeroField, '4')).toEqual({
+        valid: true,
+        normalized: 4,
+      });
+      expect(validateCustomFieldValue(numeroField, Infinity).valid).toBe(false);
+      expect(validateCustomFieldValue(textoField, 'x'.repeat(501)).valid).toBe(false);
+      expect(validateCustomFieldValue(fechaField, new Date('2026-06-15T10:00:00Z'))).toEqual({
+        valid: true,
+        normalized: '2026-06-15',
+      });
+      expect(validateCustomFieldValue(boolField, 'no')).toEqual({
+        valid: true,
+        normalized: false,
+      });
+      expect(validateCustomFieldValue(boolField, '1')).toEqual({
+        valid: true,
+        normalized: true,
+      });
+
+      const duplicateListaOption = ClientCustomFieldSchema.safeParse({
+        codigo: 'tipo_local',
+        nombre: 'Tipo de local',
+        tipo: 'lista',
+        opciones: ['Casa', 'casa'],
+        obligatorio: false,
+        orden: 1,
+        activo: true,
+      });
+      expect(duplicateListaOption.success).toBe(false);
     });
   });
 

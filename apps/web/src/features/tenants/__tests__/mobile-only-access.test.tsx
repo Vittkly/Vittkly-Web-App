@@ -1,7 +1,6 @@
-import React, { useRef, useState } from "react";
+import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi, beforeEach } from "vitest";
-import { MobileOnlyAccessModal } from "../components/MobileOnlyAccessModal";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AccesosEmpresaView } from "../components/AccesosEmpresaView";
 import { LoginForm } from "../../auth/components/LoginForm";
 import type { MisAccesosData } from "../types/tenants.types";
@@ -30,108 +29,9 @@ vi.mock("../actions/tenants.actions", () => ({
   createAdditionalCompanyAction: vi.fn(),
 }));
 
-function FocusHarness() {
-  const [open, setOpen] = useState(false);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-
-  return (
-    <div>
-      <button
-        ref={triggerRef}
-        type="button"
-        onClick={() => setOpen(true)}
-        data-testid="open-mobile-modal-btn"
-      >
-        Abrir
-      </button>
-      <MobileOnlyAccessModal
-        isOpen={open}
-        mode="accesos"
-        company={{
-          nombre: "ClimaTech Peru",
-          perfilNombre: "Supervisor",
-          accesoWeb: false,
-          accesoApp: true,
-        }}
-        onClose={() => setOpen(false)}
-        returnFocusRef={triggerRef}
-      />
-    </div>
-  );
-}
-
-describe("Acceso exclusivo desde la app móvil (MobileOnlyAccessModal + Accesos + Login)", () => {
+describe("Acceso 100% Web en AccesosEmpresaView y LoginForm (VIT-47)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-  });
-
-  it("renders dynamic company/profile copy in mode='accesos' without coupling to técnicos, and restores focus on Escape", async () => {
-    render(<FocusHarness />);
-
-    const trigger = screen.getByTestId("open-mobile-modal-btn");
-    trigger.focus();
-    fireEvent.click(trigger);
-
-    const dialog = screen.getByRole("dialog");
-    expect(dialog).toBeInTheDocument();
-    expect(
-      screen.getByRole("heading", {
-        name: "Acceso exclusivo desde la app móvil",
-      }),
-    ).toBeInTheDocument();
-
-    // Copy personalizado y agnóstico de método de login
-    expect(dialog).toHaveTextContent(
-      /Tu usuario en ClimaTech Peru \(perfil: Supervisor\) fue asignado únicamente para operar desde la app móvil de Vittkly/i,
-    );
-    expect(dialog).not.toHaveTextContent(/Los técnicos entran/i);
-    expect(dialog).toHaveTextContent(/correo y contraseña/i);
-    expect(dialog).toHaveTextContent(/celular registrado/i);
-    expect(dialog).toHaveTextContent(/Selecciona ClimaTech Peru/i);
-    expect(dialog).toHaveTextContent(/Próximamente en/i);
-    expect(dialog).toHaveTextContent(/Configuraciones → Usuarios y perfiles/i);
-
-    const closeBtn = screen.getByRole("button", { name: "Entendido" });
-    expect(closeBtn).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: /Volver a iniciar sesión/i }),
-    ).not.toBeInTheDocument();
-
-    // Escape cierra el modal y restaura el foco al disparador
-    fireEvent.keyDown(document, { key: "Escape" });
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    await new Promise((r) => setTimeout(r, 20));
-    expect(document.activeElement).toBe(trigger);
-  });
-
-  it("handles zero-channel edge case (accesoWeb=false & accesoApp=false) without showing mobile app download steps", () => {
-    render(
-      <MobileOnlyAccessModal
-        isOpen={true}
-        mode="accesos"
-        company={{
-          nombre: "EcoServicios",
-          perfilNombre: "Cajero Personalizado",
-          accesoWeb: false,
-          accesoApp: false,
-        }}
-        onClose={vi.fn()}
-      />,
-    );
-
-    const dialog = screen.getByRole("dialog");
-    expect(
-      screen.getByRole("heading", {
-        name: "Sin canales de acceso habilitados",
-      }),
-    ).toBeInTheDocument();
-    expect(dialog).toHaveTextContent(
-      /Tu usuario no tiene canales de acceso habilitados en EcoServicios\. Contacta al administrador de la empresa\./i,
-    );
-    expect(
-      screen.queryByText(/Descarga la app de Vittkly/i),
-    ).not.toBeInTheDocument();
-    expect(screen.queryByText(/App Store/i)).not.toBeInTheDocument();
   });
 
   it("allows entering any active company directly in AccesosEmpresaView even when acceso_web=false (100% Web)", async () => {
@@ -211,7 +111,7 @@ describe("Acceso exclusivo desde la app móvil (MobileOnlyAccessModal + Accesos 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("does not render 'Soy técnico' mobile-only modal trigger in LoginForm", () => {
+  it("does not render 'Soy técnico' mobile-only modal trigger or 'Tengo una invitación' link in LoginForm", () => {
     render(<LoginForm />);
 
     expect(

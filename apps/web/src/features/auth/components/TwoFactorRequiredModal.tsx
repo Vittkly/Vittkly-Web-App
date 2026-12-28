@@ -17,30 +17,54 @@ export function TwoFactorRequiredModal({
   empresaId,
 }: TwoFactorRequiredModalProps) {
   const pathname = usePathname();
-  const [policy, setPolicy] = useState<Company2FAPolicyInfo | null>(null);
-  const [dismissed, setDismissed] = useState(false);
+  const [policyState, setPolicyState] = useState<{
+    empresaId: string;
+    info: Company2FAPolicyInfo;
+  } | null>(null);
+  const [dismissedSessionKey, setDismissedSessionKey] = useState<string | null>(
+    null,
+  );
 
   useEffect(() => {
-    let active = true;
+    let cancelled = false;
     getCompanyRequire2FA(empresaId)
       .then((info) => {
-        if (!active || !info) return;
-        if (!info.exigir_2fa || info.usuario_tiene_2fa) return;
+        if (cancelled) return;
+        if (!info || !info.exigir_2fa || info.usuario_tiene_2fa) {
+          setPolicyState((prev) =>
+            prev?.empresaId === empresaId ? null : prev,
+          );
+          return;
+        }
         const sessionKey = `vittkly_2fa_required_dismissed_${empresaId}_${info.session_id || "current"}`;
         try {
-          if (sessionStorage.getItem(sessionKey) === "1") return;
+          if (sessionStorage.getItem(sessionKey) === "1") {
+            setPolicyState((prev) =>
+              prev?.empresaId === empresaId ? null : prev,
+            );
+            return;
+          }
         } catch {}
-        setPolicy(info);
+        setPolicyState({ empresaId, info });
       })
-      .catch(() => {});
+      .catch(() => {
+        if (cancelled) return;
+        setPolicyState((prev) => (prev?.empresaId === empresaId ? null : prev));
+      });
     return () => {
-      active = false;
+      cancelled = true;
     };
   }, [empresaId]);
 
+  const policy = policyState?.empresaId === empresaId ? policyState.info : null;
+  const currentSessionKey = policy
+    ? `vittkly_2fa_required_dismissed_${empresaId}_${policy.session_id || "current"}`
+    : null;
+
   if (
     !policy ||
-    dismissed ||
+    !currentSessionKey ||
+    dismissedSessionKey === currentSessionKey ||
     pathname === "/dashboard/configuraciones/seguridad" ||
     pathname === "/dashboard/seguridad"
   ) {
@@ -48,10 +72,9 @@ export function TwoFactorRequiredModal({
   }
 
   const handleDismiss = () => {
-    setDismissed(true);
-    const sessionKey = `vittkly_2fa_required_dismissed_${empresaId}_${policy.session_id || "current"}`;
+    setDismissedSessionKey(currentSessionKey);
     try {
-      sessionStorage.setItem(sessionKey, "1");
+      sessionStorage.setItem(currentSessionKey, "1");
     } catch {}
   };
 

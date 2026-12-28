@@ -1,7 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { test, expect } from "@playwright/test";
-import { ALL_17_WEB_MUTATED_TABLES } from "./helpers/fixtures";
+import {
+  ALL_17_WEB_MUTATED_TABLES,
+  ALL_ETAPA1_TABLES,
+} from "./helpers/fixtures";
 
 const REPO_ROOT = path.resolve(process.cwd(), "../..");
 const MIGRATIONS_DIR = path.join(REPO_ROOT, "supabase/migrations");
@@ -286,6 +289,7 @@ test.describe("F3 — Comprehensive SQL Audit Triggers & RLS Hardening (R3)", ()
 
     const tablesRequiringForceRls = [
       ...ALL_17_WEB_MUTATED_TABLES,
+      ...ALL_ETAPA1_TABLES,
       "auditoria",
       "planes",
       "modulos",
@@ -294,6 +298,33 @@ test.describe("F3 — Comprehensive SQL Audit Triggers & RLS Hardening (R3)", ()
       "staff_plataforma",
       "intentos_ingreso",
     ];
+
+    // Extract tables protected via dynamic DO $$ ... foreach v_tabla in array v_tablas ... execute format(...) inside each single DO block
+    const dynamicForceRlsTables = new Set<string>();
+    const dynamicEnableRlsTables = new Set<string>();
+    const doBlockRegex = /do\s*\$\$([\s\S]*?)end\s*\$\$\s*;/gi;
+    for (const doMatch of allSql.matchAll(doBlockRegex)) {
+      const body = doMatch[1] || "";
+      const listMatch = body.match(
+        /v_tablas\s+text\[\]\s*:=\s*array\[([\s\S]*?)\]/i,
+      );
+      if (!listMatch) continue;
+      const hasEnable =
+        /execute\s+format\(\s*'alter\s+table\s+public\.%I\s+enable\s+row\s+level\s+security;'/i.test(
+          body,
+        );
+      const hasForce =
+        /execute\s+format\(\s*'alter\s+table\s+public\.%I\s+force\s+row\s+level\s+security;'/i.test(
+          body,
+        );
+      for (const tblMatch of (listMatch[1] || "").matchAll(
+        /'([a-z0-9_]+)'/gi,
+      )) {
+        const name = tblMatch[1].toLowerCase();
+        if (hasEnable) dynamicEnableRlsTables.add(name);
+        if (hasForce) dynamicForceRlsTables.add(name);
+      }
+    }
 
     for (const tbl of tablesRequiringForceRls) {
       const enableRegex = new RegExp(
@@ -305,11 +336,11 @@ test.describe("F3 — Comprehensive SQL Audit Triggers & RLS Hardening (R3)", ()
         "i",
       );
       expect(
-        enableRegex.test(allSql),
+        enableRegex.test(allSql) || dynamicEnableRlsTables.has(tbl),
         `public.${tbl} missing ENABLE ROW LEVEL SECURITY`,
       ).toBe(true);
       expect(
-        forceRegex.test(allSql),
+        forceRegex.test(allSql) || dynamicForceRlsTables.has(tbl),
         `public.${tbl} missing FORCE ROW LEVEL SECURITY`,
       ).toBe(true);
     }

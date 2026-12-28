@@ -127,4 +127,76 @@ describe("updateSession middleware", () => {
     expect(res.status).toBe(307);
     expect(res.headers.get("location")).toBe("http://localhost:3000/accesos");
   });
+
+  it("bloquea open redirect en /login?redirectTo=//evil.example y respeta rutas internas seguras", async () => {
+    mockGetUser.mockResolvedValueOnce({
+      data: { user: { id: "user-1" } },
+      error: null,
+    });
+    const evilRes = await updateSession(
+      buildRequest("http://localhost:3000/login?redirectTo=//evil.example", {
+        cookies: { [ACTIVE_ORG_COOKIE]: "org-1" },
+      }),
+    );
+    expect(evilRes.status).toBe(307);
+    expect(evilRes.headers.get("location")).toBe(
+      "http://localhost:3000/dashboard",
+    );
+
+    mockGetUser.mockResolvedValueOnce({
+      data: { user: { id: "user-1" } },
+      error: null,
+    });
+    const safeRes = await updateSession(
+      buildRequest(
+        "http://localhost:3000/login?redirectTo=/dashboard/clientes?tab=todos",
+      ),
+    );
+    expect(safeRes.status).toBe(307);
+    expect(safeRes.headers.get("location")).toBe(
+      "http://localhost:3000/dashboard/clientes?tab=todos",
+    );
+  });
+
+  it("redirige rutas de staff (/internal/dashboard, /staff/dashboard) a /internal/login sin sesión", async () => {
+    for (const staffPath of ["/internal/dashboard", "/staff/dashboard/ops"]) {
+      mockGetUser.mockResolvedValueOnce({
+        data: { user: null },
+        error: { name: "AuthSessionMissingError", status: 400 },
+      });
+      const res = await updateSession(
+        buildRequest(`http://localhost:3000${staffPath}`),
+      );
+      expect(res.status).toBe(307);
+      expect(res.headers.get("location")).toBe(
+        "http://localhost:3000/internal/login",
+      );
+    }
+  });
+
+  it("redirige /dashboard sin cookie de empresa activa a /accesos y protege /completar-datos", async () => {
+    mockGetUser.mockResolvedValueOnce({
+      data: { user: { id: "user-1" } },
+      error: null,
+    });
+    const noOrgRes = await updateSession(
+      buildRequest("http://localhost:3000/dashboard/clientes"),
+    );
+    expect(noOrgRes.status).toBe(307);
+    expect(noOrgRes.headers.get("location")).toBe(
+      "http://localhost:3000/accesos",
+    );
+
+    mockGetUser.mockResolvedValueOnce({
+      data: { user: null },
+      error: null,
+    });
+    const completeRes = await updateSession(
+      buildRequest("http://localhost:3000/completar-datos"),
+    );
+    expect(completeRes.status).toBe(307);
+    expect(completeRes.headers.get("location")).toBe(
+      "http://localhost:3000/login",
+    );
+  });
 });

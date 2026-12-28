@@ -2,9 +2,10 @@
 
 import React, { useCallback, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Save } from "lucide-react";
+import { Save, ChevronDown } from "lucide-react";
 import {
   buildClientDisplayName,
+  CLIENT_SEGMENT_KEYS,
   composePhoneNumber,
   createClientFormSchema,
   getDefaultDocumentTypeCode,
@@ -14,6 +15,9 @@ import {
   type ClientCustomFieldValue,
   type ClientFormValues,
   type ClientPersonType,
+  type ClientSegmentKey,
+  type ClientSegmentThresholds,
+  type ResolvedClientSegment,
 } from "@vittkly/shared";
 import { Button } from "@/components/ui/Button";
 import { FeedbackBanner } from "@/components/ui/FeedbackBanner";
@@ -22,6 +26,7 @@ import {
   checkClientDuplicatesAction,
   saveClientAction,
 } from "../actions/clients.actions";
+import { updateClientManualSegmentAction } from "../actions/client-profile.actions";
 import type {
   ClientDetail,
   ClientDuplicateMatch,
@@ -42,6 +47,7 @@ import { ClientAuditLine } from "./ClientAuditLine";
 import { ClientContactsSection } from "./ClientContactsSection";
 import { ClientCustomFieldsSection } from "./ClientCustomFieldsSection";
 import { ClientIdentificationSection } from "./ClientIdentificationSection";
+import { CLIENT_LABEL_CLASS, CLIENT_SELECT_CLASS } from "./client-ui-classes";
 
 export interface ClientFormModalProps {
   isOpen: boolean;
@@ -49,6 +55,9 @@ export interface ClientFormModalProps {
   empresaId: string;
   config: ClientConfigCatalog;
   client?: ClientDetail | ClientListItem | null;
+  segmentThresholds?: ClientSegmentThresholds;
+  initialSegment?: ResolvedClientSegment | null;
+  readOnly?: boolean;
   onSaved?: (result: ClientSaveResult) => void;
 }
 
@@ -67,12 +76,21 @@ function ClientFormModalInner({
   empresaId,
   config,
   client,
+  segmentThresholds,
+  initialSegment,
+  readOnly = false,
   onSaved,
 }: ClientFormModalProps) {
   const router = useRouter();
   const formId = useId();
   const titleId = useId();
+  const segmentSelectId = useId();
   const isEditing = Boolean(client?.id);
+  const initialSegmentValue = initialSegment?.isManual
+    ? initialSegment.key
+    : "auto";
+  const [selectedSegment, setSelectedSegment] =
+    useState<string>(initialSegmentValue);
   const draftKey = createClientDraftKey(empresaId, client?.id);
 
   const buildBaseValues = () =>
@@ -267,6 +285,7 @@ function ClientFormModalInner({
   };
 
   const performSave = async () => {
+    if (readOnly) return;
     setSubmitError(null);
     setIsNetworkError(false);
 
@@ -326,6 +345,31 @@ function ClientFormModalInner({
         }
         setSubmitError(result.error || "Ocurrió un error al guardar.");
         return;
+      }
+
+      const targetId = result.clienteId ?? client?.id;
+      if (
+        isEditing &&
+        targetId &&
+        initialSegment &&
+        segmentThresholds &&
+        selectedSegment !== initialSegmentValue
+      ) {
+        const nextManual: ClientSegmentKey | null =
+          selectedSegment === "auto"
+            ? null
+            : (selectedSegment as ClientSegmentKey);
+        const segRes = await updateClientManualSegmentAction({
+          clientId: targetId,
+          segmentoManual: nextManual,
+        });
+        if (!segRes.ok) {
+          saveClientDraft(draftKey, values);
+          setSubmitError(
+            `Se guardaron los datos del cliente, pero no se pudo actualizar el segmento: ${segRes.error}`,
+          );
+          return;
+        }
       }
 
       clearClientDraft(draftKey);
@@ -406,17 +450,19 @@ function ClientFormModalInner({
             />
           )}
 
-          <Button
-            type="submit"
-            form={formId}
-            variant="primary"
-            className="min-h-11 w-full min-[900px]:w-auto min-[900px]:self-start"
-            loading={isSaving}
-            loadingText="Guardando…"
-          >
-            <Save className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{isEditing ? "Guardar cambios" : "Guardar cliente"}</span>
-          </Button>
+          {!readOnly && (
+            <Button
+              type="submit"
+              form={formId}
+              variant="primary"
+              className="min-h-11 w-full min-[900px]:w-auto min-[900px]:self-start"
+              loading={isSaving}
+              loadingText="Guardando…"
+            >
+              <Save className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{isEditing ? "Guardar cambios" : "Guardar cliente"}</span>
+            </Button>
+          )}
         </div>
       }
     >
@@ -456,12 +502,44 @@ function ClientFormModalInner({
           config={config}
           fieldErrors={fieldErrors}
           duplicateDocument={duplicateDocument}
-          disabled={isSaving}
+          disabled={isSaving || readOnly}
           onPersonTypeChange={handlePersonTypeChange}
           onFieldChange={handleFieldChange}
           onDocumentBlur={() => void handleDocumentBlur()}
           registerFieldRef={registerFieldRef}
         />
+
+        {isEditing && segmentThresholds && initialSegment && (
+          <div className="min-w-0">
+            <label htmlFor={segmentSelectId} className={CLIENT_LABEL_CLASS}>
+              Segmento
+            </label>
+            <div className="relative">
+              <select
+                id={segmentSelectId}
+                value={selectedSegment}
+                disabled={isSaving || readOnly}
+                onChange={(e) => setSelectedSegment(e.target.value)}
+                className={CLIENT_SELECT_CLASS}
+              >
+                <option value="auto">Automático (según sus compras)</option>
+                {CLIENT_SEGMENT_KEYS.map((key) => (
+                  <option key={key} value={key}>
+                    {segmentThresholds[key].nombre}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown
+                aria-hidden="true"
+                className="text-ink-muted pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2"
+              />
+            </div>
+            <p className="text-ink-muted mt-1 text-xs">
+              Si eliges uno, se queda fijo aunque cambien sus compras.
+              «Automático» lo calcula la plataforma.
+            </p>
+          </div>
+        )}
 
         <ClientContactsSection
           telefonos={values.telefonos}
@@ -469,7 +547,7 @@ function ClientFormModalInner({
           config={config}
           fieldErrors={fieldErrors}
           phoneWarnings={phoneWarnings}
-          disabled={isSaving}
+          disabled={isSaving || readOnly}
           onTelefonosChange={(next) => handleFieldChange("telefonos", next)}
           onCorreosChange={(next) => handleFieldChange("correos", next)}
           onPhoneBlur={() => void handlePhoneBlur()}
@@ -480,7 +558,7 @@ function ClientFormModalInner({
           direcciones={values.direcciones}
           config={config}
           fieldErrors={fieldErrors}
-          disabled={isSaving}
+          disabled={isSaving || readOnly}
           onDireccionesChange={(next) => handleFieldChange("direcciones", next)}
           registerFieldRef={registerFieldRef}
         />
@@ -490,7 +568,7 @@ function ClientFormModalInner({
           customValues={values.campos_personalizados}
           notas={values.notas}
           fieldErrors={fieldErrors}
-          disabled={isSaving}
+          disabled={isSaving || readOnly}
           onCustomFieldChange={handleCustomFieldChange}
           onNotasChange={(val) => handleFieldChange("notas", val)}
           registerFieldRef={registerFieldRef}

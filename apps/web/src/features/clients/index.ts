@@ -47,6 +47,10 @@ export {
   type ClientProfileViewProps,
 } from "./components/ClientProfileView";
 export {
+  ClientsModulePage,
+  type ClientsModulePageProps,
+} from "./components/ClientsModulePage";
+export {
   ClientDirectorySegmentsView,
   type ClientDirectorySegmentsViewProps,
 } from "./components/ClientDirectorySegmentsView";

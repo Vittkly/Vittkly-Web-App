@@ -5,14 +5,8 @@ import { resolveActiveOrganization } from "@/features/tenants/services/tenants.s
 import { resolveDynamicModulePage } from "@/features/dashboard/services/module-route.service";
 import { DashboardHeader } from "@/features/dashboard/components/DashboardHeader";
 import { ModulePlanLockedView } from "@/features/dashboard/components/ModulePlanLockedView";
-import {
-  ClientDirectorySegmentsView,
-  listClientsWithSegments,
-} from "@/features/clients";
-import {
-  canUserEditClients,
-  getClientsConfig,
-} from "@/features/clients/services/clients.repository";
+import { ClientsModulePage } from "@/features/clients/components/ClientsModulePage";
+import { listClientsDirectoryBundle } from "@/features/clients/services/clients-directory.repository";
 import { toLockedModuleProps } from "@/features/clients/utils/client-route-props";
 
 export default async function ClientsDirectoryPage({
@@ -20,6 +14,7 @@ export default async function ClientsDirectoryPage({
 }: {
   searchParams: Promise<{
     nuevo?: string;
+    cliente?: string;
     q?: string;
     origen?: string;
     distrito?: string;
@@ -44,20 +39,18 @@ export default async function ClientsDirectoryPage({
   }
 
   const { context } = resolution;
-  const resolvedSearchParams = await searchParams;
-  const filters = parseClientDirectorySearchParams(resolvedSearchParams);
-
-  const [bundle, config, canEdit] = await Promise.all([
-    listClientsWithSegments(active.id, filters),
-    getClientsConfig(active.id),
-    canUserEditClients(active.id),
+  const referenceNowIso = new Date().toISOString();
+  const [resolvedSearchParams, bundle] = await Promise.all([
+    searchParams,
+    listClientsDirectoryBundle(active.id),
   ]);
+  const initialFilters = parseClientDirectorySearchParams(resolvedSearchParams);
 
   return (
-    <div className="flex min-h-full flex-1 flex-col transition-colors">
+    <div className="flex min-h-full w-full flex-1 flex-col transition-colors">
       <DashboardHeader
         title={resolution.moduleName}
-        subtitle={resolution.moduleDescription}
+        subtitle="Directorio, segmentos, seguimiento y pipeline comercial de tus clientes"
         breadcrumb={resolution.breadcrumb}
         moduleCode={resolution.moduleShortHeaderCode}
         userName={context.user.nombre}
@@ -68,13 +61,14 @@ export default async function ClientsDirectoryPage({
         )}
       />
 
-      <ClientDirectorySegmentsView
+      <ClientsModulePage
+        empresaId={active.id}
         bundle={bundle}
         canAccessConfig={context.canAccessConfig}
-        empresaId={active.id}
-        config={config}
-        canEdit={canEdit}
         openNewOnMount={resolvedSearchParams.nuevo === "1"}
+        initialClientId={resolvedSearchParams.cliente ?? null}
+        initialFilters={initialFilters}
+        referenceNowIso={referenceNowIso}
       />
     </div>
   );

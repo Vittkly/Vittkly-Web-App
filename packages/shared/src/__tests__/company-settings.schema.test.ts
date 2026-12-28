@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BRAND_COLOR_PRESETS,
   isValidSunatRuc,
   OPERATION_MODEL_OPTIONS,
+  optionalSunatRucSchema,
   sanitizeRucInput,
   updateCompanySettingsSchema,
   validateOptionalRuc,
@@ -25,6 +27,18 @@ describe('company-settings.schema (VIT-65)', () => {
     expect(isValidSunatRuc('30609000008')).toBe(false);
     // Less than 11 digits
     expect(isValidSunatRuc('2060900000')).toBe(false);
+    // Non-numeric 11 chars
+    expect(optionalSunatRucSchema.safeParse('2060900000A').success).toBe(false);
+    // Valid SUNAT prefixes 15 and 17 (check digit computed via Mod-11)
+    // 1510000000: 1*5+5*4+1*3 = 28 -> 28%11=6 -> 11-6=5
+    expect(isValidSunatRuc('15100000005')).toBe(true);
+    // 1710000000: 1*5+7*4+1*3 = 36 -> 36%11=3 -> 11-3=8
+    expect(isValidSunatRuc('17100000008')).toBe(true);
+    // remainder===10 -> checkDigit 0 (2000000000: 2*5=10 -> 10%11=10 -> 11-10=1)
+    // 1000000001: 1*5+1*2 = 7 -> 4; 2000000001: 10+2=12 -> 12%11=1 -> 11-1=10 -> checkDigit 0
+    expect(isValidSunatRuc('20000000010')).toBe(true);
+    // remainder===11 -> checkDigit 1 (1000000003: 5+6=11 -> 11%11=0 -> 11-0=11 -> checkDigit 1)
+    expect(isValidSunatRuc('10000000031')).toBe(true);
   });
 
   it('allows empty/null RUC conditionally so newly created companies can save brand/operation settings', () => {
@@ -83,5 +97,34 @@ describe('company-settings.schema (VIT-65)', () => {
       ['contrato', 'Por contrato'],
       ['ambos', 'Ambos'],
     ]);
+  });
+
+  it('rejects missing ubigeo, invalid brand HEX color, short names, and unknown operation model', () => {
+    const res = updateCompanySettingsSchema.safeParse({
+      razonSocial: 'AB',
+      nombreComercial: 'A',
+      ruc: '20609000008',
+      departamento: '',
+      provincia: '',
+      distrito: '',
+      colorMarca: 'azul',
+      modeloOperacion: 'hibrido',
+      menuAcordeon: false,
+    });
+    expect(res.success).toBe(false);
+    if (!res.success) {
+      const fields = res.error.issues.map((i) => i.path[0]);
+      expect(fields).toContain('razonSocial');
+      expect(fields).toContain('nombreComercial');
+      expect(fields).toContain('departamento');
+      expect(fields).toContain('provincia');
+      expect(fields).toContain('distrito');
+      expect(fields).toContain('colorMarca');
+      expect(fields).toContain('modeloOperacion');
+    }
+
+    for (const preset of BRAND_COLOR_PRESETS) {
+      expect(preset).toMatch(/^#[0-9A-Fa-f]{6}$/);
+    }
   });
 });

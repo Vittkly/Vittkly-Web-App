@@ -9,6 +9,7 @@ import {
 import {
   applyTheme,
   loginAndOpenActivityTab,
+  selectAuditTimeRange,
   setViewportMode,
 } from "./helpers/auth";
 import {
@@ -28,21 +29,23 @@ test.describe("Tier 3 — Cross-Feature Pairwise Interactions", () => {
     await loginAndOpenActivityTab(page, TEST_PERSONAS.admin);
 
     await page
-      .getByLabel(/Persona/i)
+      .getByLabel("Filtrar por persona")
       .selectOption({ label: "Andree Valencia" });
     await page
-      .getByLabel(/Dónde|Módulo|Tipo/i)
+      .getByLabel("Filtrar por módulo o entidad")
       .selectOption({ label: "Perfiles y permisos" });
-    await page.getByLabel(/Rango|Periodo|Tiempo/i).selectOption("7d");
-    await page.getByPlaceholder(/Buscar/i).fill("trabajos.editar");
+    await selectAuditTimeRange(page, "7d");
+    await page.getByLabel("Buscar en actividad").fill("trabajos.editar");
 
     const rows = page.locator("main tbody tr");
-    expect(await rows.count()).toBe(1);
+    await expect(rows).toHaveCount(1);
     await expect(rows.first()).toContainText("Técnico de campo");
 
     // Relax search while preserving Persona + Dónde + Rango 7d
-    await page.getByPlaceholder(/Buscar/i).fill("");
-    expect(await rows.count()).toBeGreaterThanOrEqual(2);
+    await page.getByLabel("Buscar en actividad").fill("");
+    await expect(async () => {
+      expect(await rows.count()).toBeGreaterThanOrEqual(2);
+    }).toPass({ timeout: 10_000 });
   });
 
   test("T3-02: Theme (light/dark) × Viewport (desktop/mobile) × Audit Action Badges pass contrast & overflow", async ({
@@ -67,12 +70,19 @@ test.describe("Tier 3 — Cross-Feature Pairwise Interactions", () => {
     await loginAndOpenActivityTab(page, TEST_PERSONAS.admin);
     await expect(page).toHaveURL(/tab=actividad/);
 
-    await page.getByRole("button", { name: /Ver más/i }).click();
-    const expandedCount = await page.locator("main tbody tr").count();
-    expect(expandedCount).toBeGreaterThan(15);
+    const verMasBtn = page.getByRole("button", { name: /Ver más/i });
+    await expect(async () => {
+      if (await verMasBtn.isVisible()) {
+        await verMasBtn.click();
+      }
+      const expandedCount = await page.locator("main tbody tr").count();
+      expect(expandedCount).toBeGreaterThan(25);
+    }).toPass({ timeout: 15_000 });
 
-    await page.getByRole("tab", { name: /^Personas$/i }).click();
-    await expect(page).toHaveURL(/tab=personas/);
+    const personasTab = page.getByRole("tab", { name: /^Personas$/i });
+    await personasTab.click();
+    await expect(personasTab).toHaveAttribute("aria-selected", "true");
+    await expect(page).not.toHaveURL(/tab=/);
 
     await page.getByRole("tab", { name: /^Actividad$/i }).click();
     await expect(page).toHaveURL(/tab=actividad/);
@@ -126,8 +136,8 @@ test.describe("Tier 3 — Cross-Feature Pairwise Interactions", () => {
     await setViewportMode(page, "desktop");
     await loginAndOpenActivityTab(page, TEST_PERSONAS.admin);
 
-    await page.getByPlaceholder(/Buscar/i).fill("calc");
-    expect(await page.locator("main tbody tr").count()).toBe(1);
+    await page.getByLabel("Buscar en actividad").fill("calc");
+    await expect(page.locator("main tbody tr")).toHaveCount(1);
 
     const [download] = await Promise.all([
       page.waitForEvent("download"),

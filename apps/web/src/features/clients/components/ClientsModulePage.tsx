@@ -1,0 +1,290 @@
+"use client";
+
+import React, { useCallback, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Loader2, Plus, SearchX, Users } from "lucide-react";
+import type { ClientDirectoryFilters } from "@vittkly/shared";
+import { Button } from "@/components/ui/Button";
+import { FeedbackBanner } from "@/components/ui/FeedbackBanner";
+import { useClientsCrud } from "../hooks/useClientsCrud";
+import { useClientsFiltering } from "../hooks/useClientsFiltering";
+import { useClientsSelection } from "../hooks/useClientsSelection";
+import type { ClientDirectoryBundle } from "../types/client-directory.types";
+import { downloadClientsCsv } from "../utils/client-format.utils";
+import { buildClientsKpiSummary } from "../utils/client-kpi.calculator";
+import { ClientBulkWhatsAppModal } from "./ClientBulkWhatsAppModal";
+import { ClientFormModal } from "./ClientFormModal";
+import { ClientImportModal } from "./ClientImportModal";
+import { ClientsActionBar } from "./ClientsActionBar";
+import { ClientsBulkActionBar } from "./ClientsBulkActionBar";
+import { ClientsFilterToolbar } from "./ClientsFilterToolbar";
+import { ClientsKpiGrid } from "./ClientsKpiGrid";
+import { ClientsMobileList } from "./ClientsMobileList";
+import { ClientsSegmentChips } from "./ClientsSegmentChips";
+import { ClientsTable } from "./ClientsTable";
+import { ClientsViewTabs } from "./ClientsViewTabs";
+
+export interface ClientsModulePageProps {
+  empresaId: string;
+  bundle: ClientDirectoryBundle;
+  canAccessConfig: boolean;
+  openNewOnMount?: boolean;
+  initialClientId?: string | null;
+  initialFilters?: Partial<ClientDirectoryFilters>;
+  referenceNowIso: string;
+}
+
+export function ClientsModulePage({
+  empresaId,
+  bundle,
+  canAccessConfig,
+  openNewOnMount = false,
+  initialClientId = null,
+  initialFilters,
+  referenceNowIso,
+}: ClientsModulePageProps) {
+  const router = useRouter();
+  const [bulkWhatsAppOpen, setBulkWhatsAppOpen] = useState(false);
+  const [importModalOpen, setImportModalOpen] = useState(false);
+
+  const referenceDate = useMemo(
+    () => new Date(referenceNowIso),
+    [referenceNowIso],
+  );
+  const riskThresholdDays = bundle.thresholds.en_riesgo.dias_sin_servicio;
+
+  const crud = useClientsCrud({
+    canEdit: bundle.canEdit,
+    openNewOnMount,
+    initialClientId,
+  });
+
+  const { openFichaById } = crud;
+  const handleOpenFicha = useCallback(
+    (id: string) => {
+      void openFichaById(id);
+    },
+    [openFichaById],
+  );
+
+  const filtering = useClientsFiltering(bundle.clients, initialFilters);
+
+  const visibleIds = useMemo(
+    () => filtering.filteredClients.map((c) => c.id),
+    [filtering.filteredClients],
+  );
+
+  const selection = useClientsSelection(visibleIds);
+
+  const kpiSummary = useMemo(
+    () =>
+      buildClientsKpiSummary(bundle.clients, referenceDate, riskThresholdDays),
+    [bundle.clients, referenceDate, riskThresholdDays],
+  );
+
+  const selectedClients = useMemo(
+    () =>
+      filtering.filteredClients.filter((c) =>
+        selection.visibleSelectedIds.has(c.id),
+      ),
+    [filtering.filteredClients, selection.visibleSelectedIds],
+  );
+
+  return (
+    <div className="w-full max-w-none space-y-5 px-4 py-5 pb-12 sm:px-6">
+      {/* Sub-navegación de vistas */}
+      <ClientsViewTabs totalClients={bundle.clients.length} />
+
+      {/* 6 Tarjetas KPI dinámicas */}
+      <ClientsKpiGrid
+        summary={kpiSummary}
+        riskThresholdDays={riskThresholdDays}
+      />
+
+      {bundle.loadError && (
+        <FeedbackBanner variant="danger" message={bundle.loadError} />
+      )}
+
+      {crud.actionError && (
+        <FeedbackBanner
+          variant="danger"
+          message={crud.actionError}
+          onClose={crud.clearActionError}
+        />
+      )}
+
+      {/* Tarjeta principal del directorio (full-width real) */}
+      <section
+        aria-label="Directorio de clientes"
+        className="border-line bg-surface-raised w-full space-y-4 rounded-2xl border p-4 sm:p-5"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 className="text-ink text-base font-bold tracking-tight">
+              Directorio de clientes
+            </h2>
+            <p className="text-ink-muted mt-1 max-w-4xl text-xs leading-relaxed sm:text-sm">
+              Registra a tus clientes una vez y úsalos al armar cada cotización.
+              Se agregan solos al guardar una cotización o importar una
+              activación. Cada cliente se clasifica en un segmento según sus
+              compras.
+            </p>
+          </div>
+          {crud.isLoadingFicha && (
+            <span
+              role="status"
+              className="text-primary-ink inline-flex items-center gap-1.5 text-xs font-semibold"
+            >
+              <Loader2
+                className="h-3.5 w-3.5 animate-spin"
+                aria-hidden="true"
+              />
+              Abriendo ficha...
+            </span>
+          )}
+        </div>
+
+        <ClientsActionBar
+          canEdit={bundle.canEdit}
+          canAccessConfig={canAccessConfig}
+          duplicatesCount={filtering.duplicatesCount}
+          onlyDuplicates={filtering.onlyDuplicates}
+          onCreateClient={crud.openCreateModal}
+          onOpenImport={() => setImportModalOpen(true)}
+          onToggleDuplicates={() =>
+            filtering.setOnlyDuplicates((prev) => !prev)
+          }
+        />
+
+        <ClientsFilterToolbar
+          searchInput={filtering.searchInput}
+          onSearchChange={filtering.setSearchInput}
+          sortPresetValue={filtering.sortPresetValue}
+          onSortPresetChange={filtering.handleSortPresetChange}
+          advancedFilters={filtering.advancedFilters}
+          onAdvancedFiltersChange={filtering.setAdvancedFilters}
+          hasAdvancedFilters={filtering.hasAdvancedFilters}
+          availableOrigins={filtering.availableOrigins}
+          availableDistricts={filtering.availableDistricts}
+          quickView={filtering.quickView}
+          onQuickViewChange={filtering.setQuickView}
+          onExportCsv={() => downloadClientsCsv(filtering.filteredClients)}
+          resultsCount={filtering.filteredClients.length}
+        />
+
+        <ClientsSegmentChips
+          counts={bundle.segmentCounts}
+          thresholds={bundle.thresholds}
+          quickCounts={filtering.quickChipCounts}
+          selected={filtering.chipFilter}
+          onSelect={filtering.setChipFilter}
+          hasActiveFilters={filtering.hasActiveFilters}
+          onClearAll={filtering.resetAllFilters}
+        />
+
+        <ClientsBulkActionBar
+          selectedCount={selection.selectedCount}
+          onOpenWhatsApp={() => setBulkWhatsAppOpen(true)}
+          onClearSelection={selection.clearSelection}
+        />
+
+        {bundle.clients.length === 0 ? (
+          <div className="border-line bg-surface flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed px-4 py-12 text-center">
+            <Users className="text-ink-muted h-8 w-8" aria-hidden="true" />
+            <div className="space-y-1">
+              <p className="text-ink text-sm font-bold">
+                Aún no tienes clientes registrados
+              </p>
+              <p className="text-ink-muted max-w-md text-xs leading-relaxed">
+                Agrega el primero con <strong>Nuevo cliente</strong> para
+                empezar a gestionar tus contactos, ubicaciones y segmentos.
+              </p>
+            </div>
+            {bundle.canEdit && (
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                className="min-h-11 rounded-xl px-4"
+                onClick={crud.openCreateModal}
+              >
+                <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Nuevo cliente</span>
+              </Button>
+            )}
+          </div>
+        ) : filtering.filteredClients.length === 0 ? (
+          <div className="border-line bg-surface flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed px-4 py-10 text-center">
+            <SearchX className="text-ink-muted h-8 w-8" aria-hidden="true" />
+            <div className="space-y-1">
+              <p className="text-ink text-sm font-bold">
+                No se encontraron clientes con los filtros actuales
+              </p>
+              <p className="text-ink-muted text-xs">
+                Prueba ajustando la búsqueda o limpia los filtros activos.
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="min-h-11 rounded-xl sm:min-h-10"
+              onClick={filtering.resetAllFilters}
+            >
+              Limpiar filtros
+            </Button>
+          </div>
+        ) : (
+          <>
+            <ClientsTable
+              clients={filtering.filteredClients}
+              sortState={filtering.sortState}
+              onSortByColumn={filtering.handleSortByColumn}
+              selectedIds={selection.visibleSelectedIds}
+              isAllSelected={selection.isAllVisibleSelected}
+              isPartiallySelected={selection.isPartiallySelected}
+              onToggleSelect={selection.toggleSelect}
+              onToggleSelectAll={selection.toggleSelectAllVisible}
+              onOpenFicha={handleOpenFicha}
+              referenceDate={referenceDate}
+            />
+
+            <ClientsMobileList
+              clients={filtering.filteredClients}
+              selectedIds={selection.visibleSelectedIds}
+              onToggleSelect={selection.toggleSelect}
+              onOpenFicha={handleOpenFicha}
+            />
+          </>
+        )}
+      </section>
+
+      {/* Modal unificado de registro y ficha del cliente (VIT-106) */}
+      <ClientFormModal
+        isOpen={crud.isFormOpen}
+        onClose={crud.closeFormModal}
+        empresaId={empresaId}
+        config={bundle.config}
+        client={crud.editingClient}
+        segmentThresholds={bundle.thresholds}
+        initialSegment={crud.editingSegment}
+        readOnly={!bundle.canEdit}
+        onSaved={crud.handleSaved}
+      />
+
+      {/* Modal de WhatsApp masivo para seleccionados */}
+      <ClientBulkWhatsAppModal
+        isOpen={bulkWhatsAppOpen}
+        onClose={() => setBulkWhatsAppOpen(false)}
+        selectedClients={selectedClients}
+      />
+
+      {/* Modal de importación masiva desde Excel / CSV (VIT-109) */}
+      <ClientImportModal
+        isOpen={importModalOpen}
+        onClose={() => setImportModalOpen(false)}
+        onImported={() => router.refresh()}
+      />
+    </div>
+  );
+}

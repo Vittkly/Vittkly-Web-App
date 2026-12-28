@@ -1,0 +1,436 @@
+import React from "react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  DEFAULT_CLIENT_CONFIG,
+  DEFAULT_UMBRALES_SEGMENTOS,
+} from "@vittkly/shared";
+import { ClientsModulePage } from "../components/ClientsModulePage";
+import type { ClientDirectoryBundle } from "../types/client-directory.types";
+import type { ClientDetail } from "../types/client.types";
+import { normalizeClientRecord } from "../utils/client-normalizer.utils";
+
+const mockReplace = vi.fn();
+const mockRefresh = vi.fn();
+const mockGetClientFichaDataAction = vi.fn();
+const mockSaveClientAction = vi.fn();
+const mockUpdateSegmentAction = vi.fn();
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({
+    replace: mockReplace,
+    refresh: mockRefresh,
+  }),
+}));
+
+vi.mock("../actions/clients.actions", () => ({
+  getClientFichaDataAction: (...args: unknown[]) =>
+    mockGetClientFichaDataAction(...args),
+  saveClientAction: (...args: unknown[]) => mockSaveClientAction(...args),
+  checkClientDuplicatesAction: vi.fn().mockResolvedValue({
+    duplicateDocument: null,
+    phoneWarnings: [],
+  }),
+}));
+
+vi.mock("../actions/client-profile.actions", () => ({
+  updateClientManualSegmentAction: (...args: unknown[]) =>
+    mockUpdateSegmentAction(...args),
+  recalculateClientSegmentsAction: vi.fn(),
+}));
+
+vi.mock("../actions/client-import.actions", () => ({
+  previewClientImportAction: vi.fn(),
+  confirmClientImportAction: vi.fn(),
+}));
+
+const sampleDetail: ClientDetail = {
+  id: "11111111-1111-4111-8111-111111111111",
+  empresa_id: "emp-1",
+  tipo_persona: "persona",
+  nombre_completo: "Ana Pérez",
+  nombres: "Ana",
+  apellidos: "Pérez",
+  razon_social: null,
+  nombre_comercial: null,
+  documento_tipo: "DNI",
+  documento_numero: "12345678",
+  origen: "whatsapp",
+  notas: null,
+  campos_personalizados: {},
+  telefonos: [],
+  correos: [],
+  direcciones: [],
+  creado_por: { id: "u-1", nombre: "Wilmer" },
+  actualizado_por: null,
+  creado_en: "2026-12-10T12:00:00.000Z",
+  actualizado_en: "2026-12-10T12:00:00.000Z",
+  creado_en_formatted: "10 dic 2026, 7:00 a. m.",
+  actualizado_en_formatted: "10 dic 2026, 7:00 a. m.",
+  registrado_fecha_corta: "10 dic 2026",
+  fue_editado: false,
+};
+
+function makeBundle(): ClientDirectoryBundle {
+  const ana = normalizeClientRecord({
+    id: "11111111-1111-4111-8111-111111111111",
+    fullName: "Ana Pérez",
+    documentType: "DNI",
+    documentNumber: "12345678",
+    phone: "+51 987654321",
+    originCode: "whatsapp",
+    originLabel: "WhatsApp",
+    segment: {
+      key: "vip",
+      label: "VIP",
+      color: "#F2A93B",
+      isManual: false,
+      automaticKey: "vip",
+      automaticLabel: "VIP",
+      automaticColor: "#F2A93B",
+    },
+    metrics: {
+      quotesCount: 3,
+      soldQuotesCount: 2,
+      openQuotesCount: 1,
+      openPipelineAmount: 500,
+      totalPurchasedAmount: 1800,
+      completedServicesCount: 2,
+      lastServiceDate: "2026-12-20T12:00:00.000Z",
+    },
+    createdAt: "2026-12-10T12:00:00.000Z",
+  });
+
+  const beto = normalizeClientRecord({
+    id: "22222222-2222-4222-8222-222222222222",
+    fullName: "Beto Gómez",
+    documentType: "DNI",
+    documentNumber: "87654321",
+    phone: "+51 911222333",
+    originCode: "a365",
+    originLabel: "A365",
+    segment: {
+      key: "nuevo",
+      label: "Nuevo",
+      color: "#3EC49B",
+      isManual: false,
+      automaticKey: "nuevo",
+      automaticLabel: "Nuevo",
+      automaticColor: "#3EC49B",
+    },
+    metrics: {
+      quotesCount: 1,
+      soldQuotesCount: 1,
+      openQuotesCount: 0,
+      openPipelineAmount: 0,
+      totalPurchasedAmount: 300,
+      completedServicesCount: 1,
+      // 90 días antes de 2026-12-28: riesgo con umbral 60
+      lastServiceDate: "2026-09-29T12:00:00.000Z",
+    },
+    createdAt: "2026-11-05T12:00:00.000Z",
+  });
+
+  return {
+    clients: [ana, beto],
+    segmentCounts: {
+      total: 2,
+      counts: {
+        vip: 1,
+        recurrente: 0,
+        nuevo: 1,
+        en_riesgo: 0,
+        prospecto: 0,
+      },
+    },
+    thresholds: {
+      ...DEFAULT_UMBRALES_SEGMENTOS,
+      en_riesgo: {
+        ...DEFAULT_UMBRALES_SEGMENTOS.en_riesgo,
+        dias_sin_servicio: 60,
+      },
+    },
+    config: DEFAULT_CLIENT_CONFIG,
+    canEdit: true,
+    loadError: null,
+  };
+}
+
+describe("ClientsModulePage", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.sessionStorage.clear();
+    mockGetClientFichaDataAction.mockResolvedValue({
+      ok: true,
+      data: {
+        clientDetail: sampleDetail,
+        segment: {
+          key: "vip",
+          label: "VIP",
+          color: "#F2A93B",
+          isManual: false,
+          automaticKey: "vip",
+          automaticLabel: "VIP",
+          automaticColor: "#F2A93B",
+        },
+      },
+    });
+  });
+
+  it("renders 6 KPI cards with dynamic risk threshold and retention positive accent", () => {
+    render(
+      <ClientsModulePage
+        empresaId="emp-1"
+        bundle={makeBundle()}
+        canAccessConfig
+        referenceNowIso="2026-12-28T12:00:00.000Z"
+      />,
+    );
+
+    const kpiSection = screen.getByRole("region", {
+      name: "Indicadores clave de clientes",
+    });
+    expect(within(kpiSection).getByText("CLIENTES")).toBeInTheDocument();
+    expect(
+      within(kpiSection).getByText("VALOR PROMEDIO (LTV)"),
+    ).toBeInTheDocument();
+    expect(within(kpiSection).getByText("TICKET PROMEDIO")).toBeInTheDocument();
+    expect(within(kpiSection).getByText("RETENCIÓN")).toBeInTheDocument();
+    expect(within(kpiSection).getByText("50.0%")).toHaveClass(
+      "text-success-ink",
+    );
+    expect(within(kpiSection).getByText("EN RIESGO")).toBeInTheDocument();
+    expect(
+      within(kpiSection).getByText("sin servicio hace 60+ días"),
+    ).toBeInTheDocument();
+    expect(
+      within(kpiSection).getByText("EN JUEGO (PIPELINE)"),
+    ).toBeInTheDocument();
+  });
+
+  it("renders Directorio, Analítica and Pipeline tabs with disabled future tabs", () => {
+    render(
+      <ClientsModulePage
+        empresaId="emp-1"
+        bundle={makeBundle()}
+        canAccessConfig
+        referenceNowIso="2026-12-28T12:00:00.000Z"
+      />,
+    );
+
+    const tablist = screen.getByRole("tablist", {
+      name: "Vistas del módulo Clientes",
+    });
+    expect(
+      within(tablist).getByRole("tab", { name: /Directorio \(2\)/i }),
+    ).toHaveAttribute("aria-selected", "true");
+    expect(
+      within(tablist).getByRole("tab", { name: /Analítica/i }),
+    ).toHaveAttribute("aria-disabled", "true");
+    expect(
+      within(tablist).getByRole("tab", { name: /Pipeline/i }),
+    ).toHaveAttribute("aria-disabled", "true");
+    expect(within(tablist).getAllByText("Próximamente")).toHaveLength(2);
+  });
+
+  it("sorts ascending and descending via column arrows synchronized with dropdown", () => {
+    render(
+      <ClientsModulePage
+        empresaId="emp-1"
+        bundle={makeBundle()}
+        canAccessConfig
+        referenceNowIso="2026-12-28T12:00:00.000Z"
+      />,
+    );
+
+    const nameHeader = screen
+      .getByRole("button", { name: "Cliente" })
+      .closest("th")!;
+    expect(nameHeader).toHaveAttribute("aria-sort", "ascending");
+
+    fireEvent.click(screen.getByRole("button", { name: "Cliente" }));
+    expect(nameHeader).toHaveAttribute("aria-sort", "descending");
+    expect(screen.getByLabelText("Ordenar clientes")).toHaveValue(
+      "fullName:desc",
+    );
+
+    const firstRow = screen.getAllByRole("row")[1];
+    expect(within(firstRow).getByText("Beto Gómez")).toBeInTheDocument();
+  });
+
+  it("keeps zero-count segment chips visible, shows Limpiar todo above chips and segment description below", () => {
+    render(
+      <ClientsModulePage
+        empresaId="emp-1"
+        bundle={makeBundle()}
+        canAccessConfig
+        referenceNowIso="2026-12-28T12:00:00.000Z"
+      />,
+    );
+
+    const chipsTablist = screen.getByRole("tablist", {
+      name: "Filtrar clientes por segmento",
+    });
+    expect(
+      within(chipsTablist).getByRole("tab", { name: /Recurrentes\s*\(0\)/i }),
+    ).toBeInTheDocument();
+    expect(
+      within(chipsTablist).getByRole("tab", { name: /En riesgo\s*\(0\)/i }),
+    ).toBeInTheDocument();
+    expect(
+      within(chipsTablist).getByRole("tab", { name: /Prospectos\s*\(0\)/i }),
+    ).toBeInTheDocument();
+
+    const vipChip = within(chipsTablist).getByRole("tab", {
+      name: /VIP\s*\(1\)/i,
+    });
+    fireEvent.click(vipChip);
+
+    const clearBtn = screen.getByRole("button", { name: "Limpiar todo" });
+    expect(
+      clearBtn.compareDocumentPosition(chipsTablist) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    const description = screen.getByText(
+      /Los umbrales se cambian en Configuraciones › CRM & Clientes\./i,
+    );
+    expect(
+      chipsTablist.compareDocumentPosition(description) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("tracks bulk selection intersected with active filters", async () => {
+    vi.useFakeTimers();
+    try {
+      render(
+        <ClientsModulePage
+          empresaId="emp-1"
+          bundle={makeBundle()}
+          canAccessConfig
+          referenceNowIso="2026-12-28T12:00:00.000Z"
+        />,
+      );
+
+      // Select both via master checkbox in table
+      fireEvent.click(
+        screen.getByRole("checkbox", {
+          name: "Seleccionar todos los clientes visibles",
+        }),
+      );
+      expect(screen.getByText("2 seleccionado(s)")).toBeInTheDocument();
+
+      // Filter down to only Ana Pérez -> visible selection count drops to 1
+      fireEvent.change(screen.getByLabelText("Buscar clientes"), {
+        target: { value: "Ana" },
+      });
+      act(() => {
+        vi.advanceTimersByTime(200);
+      });
+
+      expect(screen.getByText("1 seleccionado(s)")).toBeInTheDocument();
+      const bulkRegion = screen.getByRole("region", {
+        name: "Acciones masivas sobre clientes seleccionados",
+      });
+      expect(
+        within(bulkRegion).getByRole("button", { name: /WhatsApp/i }),
+      ).toBeInTheDocument();
+
+      fireEvent.click(
+        within(bulkRegion).getByRole("button", { name: "Limpiar selección" }),
+      );
+      expect(screen.queryByText(/seleccionado\(s\)/)).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("opens ClientFormModal with loaded data and Segmento selector when clicking Ficha or client name (no ⋮ menu)", async () => {
+    render(
+      <ClientsModulePage
+        empresaId="emp-1"
+        bundle={makeBundle()}
+        canAccessConfig
+        referenceNowIso="2026-12-28T12:00:00.000Z"
+      />,
+    );
+
+    // No kebab menu button
+    expect(
+      screen.queryByRole("button", { name: /más acciones/i }),
+    ).not.toBeInTheDocument();
+
+    const fichaButtons = screen.getAllByRole("button", { name: "Ficha" });
+    fireEvent.click(fichaButtons[0]);
+
+    await waitFor(() => {
+      expect(mockGetClientFichaDataAction).toHaveBeenCalledWith(
+        "11111111-1111-4111-8111-111111111111",
+      );
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+    });
+
+    expect(screen.getByLabelText("Segmento")).toBeInTheDocument();
+    expect(screen.getByLabelText(/Nombres/i)).toHaveValue("Ana");
+  });
+
+  it("opens ClientImportModal from the Importar Excel button", () => {
+    render(
+      <ClientsModulePage
+        empresaId="emp-1"
+        bundle={makeBundle()}
+        canAccessConfig
+        referenceNowIso="2026-12-28T12:00:00.000Z"
+      />,
+    );
+
+    const importBtn = screen.getByRole("button", { name: /Importar Excel/i });
+    expect(importBtn).toBeEnabled();
+    fireEvent.click(importBtn);
+
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Subir archivo|Importar clientes/i),
+    ).toBeInTheDocument();
+  });
+
+  it("applies URL initialFilters and advanced filters (tipo, distrito, datos faltantes)", () => {
+    const bundle = makeBundle();
+    bundle.clients[0]!.location.district = "Miraflores";
+    bundle.clients[0]!.email = "ana@correo.com";
+    bundle.clients[1]!.location.district = null;
+    bundle.clients[1]!.email = null;
+
+    render(
+      <ClientsModulePage
+        empresaId="emp-1"
+        bundle={bundle}
+        canAccessConfig
+        initialFilters={{ distrito: "Miraflores" }}
+        referenceNowIso="2026-12-28T12:00:00.000Z"
+      />,
+    );
+
+    expect(screen.getByText("1 cliente(s)")).toBeInTheDocument();
+    expect(screen.getAllByText("Ana Pérez").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Beto Gómez")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Limpiar todo" }));
+    expect(screen.getByText("2 cliente(s)")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Filtros$/i }));
+    fireEvent.change(screen.getByLabelText("Datos faltantes"), {
+      target: { value: "sin_correo" },
+    });
+    expect(screen.getByText("1 cliente(s)")).toBeInTheDocument();
+    expect(screen.getAllByText("Beto Gómez").length).toBeGreaterThan(0);
+  });
+});

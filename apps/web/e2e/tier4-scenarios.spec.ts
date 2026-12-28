@@ -4,6 +4,7 @@ import {
   applyTheme,
   loginAndOpenActivityTab,
   loginAndOpenDashboard,
+  selectAuditTimeRange,
   setViewportMode,
 } from "./helpers/auth";
 import {
@@ -24,18 +25,22 @@ test.describe("Tier 4 — Real-World Operator Scenarios", () => {
     await loginAndOpenActivityTab(page, TEST_PERSONAS.admin);
 
     await page
-      .getByLabel(/Dónde|Módulo|Tipo/i)
+      .getByLabel("Filtrar por módulo o entidad")
       .selectOption({ label: "Perfiles y permisos" });
-    await page.getByLabel(/Rango|Periodo|Tiempo/i).selectOption("7d");
-    await page.getByPlaceholder(/Buscar/i).fill("Técnico");
+    await selectAuditTimeRange(page, "7d");
+    await page.getByLabel("Buscar en actividad").fill("Técnico");
 
     const rows = page.locator("main tbody tr");
-    expect(await rows.count()).toBeGreaterThanOrEqual(2);
+    await expect(async () => {
+      expect(await rows.count()).toBeGreaterThanOrEqual(2);
+    }).toPass({ timeout: 10_000 });
     await expect(page.locator("main tbody")).toContainText("Andree Valencia");
     await expect(page.locator("main tbody")).toContainText(/trabajos\.editar/i);
 
     await page.getByRole("button", { name: /Limpiar filtros/i }).click();
-    expect(await rows.count()).toBeGreaterThan(5);
+    await expect(async () => {
+      expect(await rows.count()).toBeGreaterThan(5);
+    }).toPass({ timeout: 10_000 });
   });
 
   test("T4-02: Ex-employee (desvinculada) audit trail review attributes historical and unlink events accurately", async ({
@@ -44,17 +49,23 @@ test.describe("Tier 4 — Real-World Operator Scenarios", () => {
     await setViewportMode(page, "desktop");
     await loginAndOpenActivityTab(page, TEST_PERSONAS.admin);
 
-    await page.getByLabel(/Rango|Periodo|Tiempo/i).selectOption("all");
-    await page.getByLabel(/Persona/i).selectOption({ label: "Mateo Paredes" });
+    await selectAuditTimeRange(page, "all");
+    await page
+      .getByLabel("Filtrar por persona")
+      .selectOption({ label: "Mateo Paredes" });
 
     const tbody = page.locator("main tbody");
-    expect(await tbody.locator("tr").count()).toBeGreaterThanOrEqual(3);
+    await expect(async () => {
+      expect(await tbody.locator("tr").count()).toBeGreaterThanOrEqual(3);
+    }).toPass({ timeout: 10_000 });
     await expect(tbody).toContainText("OT-2038");
     await expect(tbody).not.toContainText("Sistema / Administrador");
 
     // Verify unlink event authored by Admin on Mateo Paredes is visible when clearing Persona
     await page.getByRole("button", { name: /Limpiar filtros/i }).click();
-    await page.getByPlaceholder(/Buscar/i).fill("Desvinculó a Mateo Paredes");
+    await page
+      .getByLabel("Buscar en actividad")
+      .fill("Desvinculó a Mateo Paredes");
     await expect(tbody.locator("tr").first()).toContainText("Andree Valencia");
   });
 
@@ -64,9 +75,9 @@ test.describe("Tier 4 — Real-World Operator Scenarios", () => {
     await setViewportMode(page, "desktop");
     await loginAndOpenActivityTab(page, TEST_PERSONAS.admin);
 
-    await page.getByLabel(/Rango|Periodo|Tiempo/i).selectOption("1d");
+    await selectAuditTimeRange(page, "1d");
     await page
-      .getByLabel(/Dónde|Módulo|Tipo/i)
+      .getByLabel("Filtrar por módulo o entidad")
       .selectOption({ label: "Órdenes de trabajo" });
 
     const tbody = page.locator("main tbody");
@@ -82,8 +93,10 @@ test.describe("Tier 4 — Real-World Operator Scenarios", () => {
     await loginAndOpenActivityTab(page, TEST_PERSONAS.admin);
 
     await page
-      .getByLabel(/Dónde|Módulo|Tipo/i)
+      .getByLabel("Filtrar por módulo o entidad")
       .selectOption({ label: "Invitaciones" });
+    await expect(page.getByText(/Actualizando registros/i)).toBeHidden();
+    await expect(page.locator("main tbody")).toContainText("Ca**** Ma****");
 
     const text = await page.locator("main tbody").innerText();
     expect(text).toContain("Ca**** Ma****");
@@ -107,16 +120,27 @@ test.describe("Tier 4 — Real-World Operator Scenarios", () => {
     await drawer.getByRole("link", { name: /Configuraciones/i }).click();
     await expect(page).toHaveURL(/\/dashboard\/configuraciones/);
 
-    await page.getByRole("tab", { name: /^Actividad$/i }).click();
-    await page.getByLabel(/Rango|Periodo|Tiempo/i).selectOption("7d");
-    await page.getByPlaceholder(/Buscar/i).fill("OT-2041");
+    const activityTab = page.getByRole("tab", { name: /^Actividad$/i });
+    await expect(async () => {
+      if ((await activityTab.getAttribute("aria-selected")) !== "true") {
+        await activityTab.click();
+      }
+      await expect(activityTab).toHaveAttribute("aria-selected", "true", {
+        timeout: 1_000,
+      });
+    }).toPass({ timeout: 15_000 });
+    await selectAuditTimeRange(page, "7d");
+    await page.getByLabel("Buscar en actividad").fill("OT-2041");
 
-    await expect(page.locator("main tbody")).toContainText("OT-2041");
+    await expect(
+      page.locator("main article").filter({ hasText: "OT-2041" }).first(),
+    ).toBeVisible();
+    await page.waitForTimeout(350);
     await assertNoHorizontalOverflow(page);
     await assertNoOverlappingInteractiveControls(page, "main");
     await assertWcagAaContrast(
       page,
-      "main h1, main h2, main button, main tbody td",
+      "main h1, main h2, main button, main article",
     );
   });
 });

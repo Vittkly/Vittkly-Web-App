@@ -76,6 +76,15 @@ export async function assertNoOverlappingInteractiveControls(
         const a = candidates[i];
         const b = candidates[j];
         if (a.contains(b) || b.contains(a)) continue;
+        // Skip deliberate inline clear button placed inside a padded search input wrapper
+        const isInputAndClearBtn =
+          (a.tagName === "INPUT" &&
+            b.tagName === "BUTTON" &&
+            /limpiar/i.test(b.getAttribute("aria-label") || "")) ||
+          (b.tagName === "INPUT" &&
+            a.tagName === "BUTTON" &&
+            /limpiar/i.test(a.getAttribute("aria-label") || ""));
+        if (isInputAndClearBtn && a.parentElement === b.parentElement) continue;
         // Only compare controls in the same layout layer (e.g. both fixed bottom nav or both flow)
         if (isFixedContext(a) !== isFixedContext(b)) continue;
 

@@ -10,7 +10,38 @@ interface RawUbigeoRow {
 export const DEFAULT_UBIGEO_DEPARTAMENTO = 'Lima';
 export const DEFAULT_UBIGEO_PROVINCIA = 'Lima';
 
-const rows = ubigeoInei as RawUbigeoRow[];
+const rows: RawUbigeoRow[] = (ubigeoInei as RawUbigeoRow[]).map((row) => {
+  const nombre = row.nombre.trim();
+  // Normaliza 3 anomalías conocidas del dataset upstream `ubigeo-inei.json` sin mutar node_modules:
+  // - Amazonas/Bagua: provincia '00' en lugar de '02' (dejaba huérfanos los 6 distritos 01/02/*)
+  // - Loreto/Putumayo (16/08): etiquetada como 'Maynas' (colisionaba con 16/01 y ocultaba Iquitos)
+  // - San Martín/Bellavista (22/02): etiquetada como 'San Martín' (colisionaba con 22/09)
+  if (
+    row.departamento === '01' &&
+    row.provincia === '00' &&
+    row.distrito === '00' &&
+    nombre === 'Bagua'
+  ) {
+    return { ...row, provincia: '02' };
+  }
+  if (
+    row.departamento === '16' &&
+    row.provincia === '08' &&
+    row.distrito === '00' &&
+    nombre === 'Maynas'
+  ) {
+    return { ...row, nombre: 'Putumayo' };
+  }
+  if (
+    row.departamento === '22' &&
+    row.provincia === '02' &&
+    row.distrito === '00' &&
+    nombre === 'San Martín'
+  ) {
+    return { ...row, nombre: 'Bellavista' };
+  }
+  return row;
+});
 
 const departmentCodeByName = new Map<string, string>();
 const departmentNames: string[] = [];

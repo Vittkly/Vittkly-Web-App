@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  canonicalDocumentTypeSchema,
   createMemberInvitationSchema,
+  DOCUMENT_RULES,
   isValidDocumentNumber,
   isValidE164Phone,
   lookupDocumentInputSchema,
@@ -139,6 +141,20 @@ describe('member-identity.schema', () => {
       });
       expect(inv.jobTitle).toBe('Supervisor');
       expect(inv.accessLabel).toBe('Solo web');
+
+      expect(canonicalDocumentTypeSchema.safeParse('RUC').success).toBe(false);
+      expect(DOCUMENT_RULES.DNI.counterLabel(5)).toBe('5/8 dígitos');
+      expect(DOCUMENT_RULES['carné de extranjería'].counterLabel(9)).toBe('9/12 caracteres');
+      expect(DOCUMENT_RULES.pasaporte.counterLabel(6)).toBe('6/16 caracteres');
+
+      expect(
+        createMemberInvitationSchema.safeParse({
+          docType: 'DNI',
+          docNumber: '1234',
+          perfilId: 'not-a-uuid',
+          accessLabel: 'Solo fax',
+        }).success,
+      ).toBe(false);
     });
   });
 });

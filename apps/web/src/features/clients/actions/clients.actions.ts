@@ -2,20 +2,27 @@
 
 import { revalidatePath } from "next/cache";
 import { createClientFormSchema, type ClientFormValues } from "@vittkly/shared";
+import { getDashboardContext } from "@/features/dashboard/services/modules.service";
 import { resolveActiveOrganization } from "@/features/tenants/services/tenants.service";
 import {
   canUserEditClients,
   createClientInDb,
   findClientByNormalizedDocument,
   findClientsByPhoneDigits,
+  getClientDetail,
+  getClientEffectiveSegment,
   getClientsConfig,
   updateClientInDb,
 } from "../services/clients.repository";
+import type { ClientFichaData } from "../types/client-directory.types";
 import type {
   ClientDuplicateMatch,
   ClientPhoneWarning,
   ClientSaveResult,
 } from "../types/client.types";
+
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function saveClientAction(
   input: ClientFormValues,
@@ -117,4 +124,53 @@ export async function checkClientDuplicatesAction(input: {
   ]);
 
   return { duplicateDocument, phoneWarnings };
+}
+
+export async function getClientFichaDataAction(clienteId: string): Promise<
+  | {
+      ok: true;
+      data: ClientFichaData;
+    }
+  | {
+      ok: false;
+      error: string;
+    }
+> {
+  if (!UUID_REGEX.test(clienteId)) {
+    return { ok: false, error: "Identificador de cliente inválido." };
+  }
+
+  const { userId, active } = await resolveActiveOrganization();
+  if (!userId || !active) {
+    return {
+      ok: false,
+      error: "Tu sesión expiró. Vuelve a iniciar sesión para continuar.",
+    };
+  }
+
+  const context = await getDashboardContext(active.id);
+  const hasAccess =
+    Boolean(context?.allowedModules.includes("clientes")) ||
+    Boolean(context?.canAccessConfig);
+
+  if (!hasAccess) {
+    return {
+      ok: false,
+      error: "Sin permiso para gestionar clientes.",
+    };
+  }
+
+  const [clientDetail, segment] = await Promise.all([
+    getClientDetail(active.id, clienteId),
+    getClientEffectiveSegment(active.id, clienteId),
+  ]);
+
+  if (!clientDetail) {
+    return { ok: false, error: "No se encontró la ficha del cliente." };
+  }
+
+  return {
+    ok: true,
+    data: { clientDetail, segment },
+  };
 }

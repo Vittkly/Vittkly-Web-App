@@ -1,0 +1,420 @@
+"use client";
+
+import React, { useEffect, useId, useRef, useState } from "react";
+import {
+  ChevronDown,
+  Download,
+  Search,
+  SlidersHorizontal,
+  Star,
+  X,
+} from "lucide-react";
+import {
+  CLIENT_QUICK_VIEW_OPTIONS,
+  CLIENT_SORT_PRESET_OPTIONS,
+} from "../constants/client-directory.constants";
+import type {
+  ClientAdvancedFilters,
+  ClientMissingDataFilterOption,
+  ClientPersonTypeFilter,
+  ClientPhoneFilter,
+  ClientQuickViewPreset,
+  ClientServiceFilter,
+} from "../types/client-directory.types";
+
+export interface ClientsFilterToolbarProps {
+  searchInput: string;
+  onSearchChange: (next: string) => void;
+  sortPresetValue: string;
+  onSortPresetChange: (next: string) => void;
+  advancedFilters: ClientAdvancedFilters;
+  onAdvancedFiltersChange: (next: ClientAdvancedFilters) => void;
+  hasAdvancedFilters: boolean;
+  availableOrigins: ReadonlyArray<{ code: string; label: string }>;
+  availableDistricts?: ReadonlyArray<string>;
+  quickView: ClientQuickViewPreset;
+  onQuickViewChange: (next: ClientQuickViewPreset) => void;
+  onExportCsv: () => void;
+  resultsCount: number;
+}
+
+export function ClientsFilterToolbar({
+  searchInput,
+  onSearchChange,
+  sortPresetValue,
+  onSortPresetChange,
+  advancedFilters,
+  onAdvancedFiltersChange,
+  hasAdvancedFilters,
+  availableOrigins,
+  availableDistricts = [],
+  quickView,
+  onQuickViewChange,
+  onExportCsv,
+  resultsCount,
+}: ClientsFilterToolbarProps) {
+  const baseId = useId();
+  const originFilterId = `${baseId}-filter-origin`;
+  const typeFilterId = `${baseId}-filter-type`;
+  const districtFilterId = `${baseId}-filter-district`;
+  const missingFilterId = `${baseId}-filter-missing`;
+  const phoneFilterId = `${baseId}-filter-phone`;
+  const serviceFilterId = `${baseId}-filter-service`;
+  const sortSelectId = `${baseId}-sort-select`;
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [viewsOpen, setViewsOpen] = useState(false);
+  const filtersRef = useRef<HTMLDivElement>(null);
+  const viewsRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        filtersRef.current &&
+        !filtersRef.current.contains(event.target as Node)
+      ) {
+        setFiltersOpen(false);
+      }
+      if (
+        viewsRef.current &&
+        !viewsRef.current.contains(event.target as Node)
+      ) {
+        setViewsOpen(false);
+      }
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setFiltersOpen(false);
+        setViewsOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, []);
+
+  const currentSortIsPreset = CLIENT_SORT_PRESET_OPTIONS.some(
+    (opt) => opt.value === sortPresetValue,
+  );
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
+        {/* Buscador */}
+        <div className="relative w-full sm:w-72 lg:w-80">
+          <Search
+            className="text-ink-muted pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            value={searchInput}
+            onChange={(e) => onSearchChange(e.target.value)}
+            placeholder="Buscar: nombre, empresa, celular, DNI/RUC, correo..."
+            aria-label="Buscar clientes"
+            className="border-line bg-surface-sunken text-ink placeholder:text-ink-muted focus:border-primary focus-visible:outline-focus h-11 w-full rounded-xl border pr-9 pl-9 text-base transition-colors focus-visible:outline-2 focus-visible:outline-offset-0 sm:h-10 sm:text-sm"
+          />
+          {searchInput && (
+            <button
+              type="button"
+              onClick={() => onSearchChange("")}
+              aria-label="Limpiar búsqueda"
+              className="text-ink-muted hover:text-ink absolute top-1/2 right-1 flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+
+        {/* Botón Filtros + Popover */}
+        <div ref={filtersRef} className="relative">
+          <button
+            type="button"
+            aria-expanded={filtersOpen}
+            onClick={() => {
+              setFiltersOpen((prev) => !prev);
+              setViewsOpen(false);
+            }}
+            className={`focus-visible:outline-focus inline-flex h-11 cursor-pointer items-center gap-2 rounded-xl border px-3.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 sm:h-10 ${
+              hasAdvancedFilters
+                ? "border-primary bg-primary-soft text-primary-ink"
+                : "border-line bg-surface-sunken text-ink hover:border-line-strong hover:bg-surface-raised"
+            }`}
+          >
+            <SlidersHorizontal
+              className="h-3.5 w-3.5 shrink-0"
+              aria-hidden="true"
+            />
+            <span>Filtros</span>
+            {hasAdvancedFilters && (
+              <span
+                aria-hidden="true"
+                className="bg-primary h-2 w-2 rounded-full"
+              />
+            )}
+          </button>
+
+          {filtersOpen && (
+            <div className="border-line bg-surface-raised shadow-2 absolute top-12 right-0 z-30 w-72 max-w-[calc(100vw-2rem)] rounded-xl border p-4 sm:right-auto sm:left-0">
+              <div className="flex flex-col gap-3">
+                <div>
+                  <label
+                    htmlFor={originFilterId}
+                    className="text-ink-muted mb-1 block text-xs font-semibold tracking-wider uppercase"
+                  >
+                    Canal / Origen
+                  </label>
+                  <select
+                    id={originFilterId}
+                    value={advancedFilters.originCode}
+                    onChange={(e) =>
+                      onAdvancedFiltersChange({
+                        ...advancedFilters,
+                        originCode: e.target.value,
+                      })
+                    }
+                    className="border-line-strong bg-surface-sunken text-ink h-11 w-full rounded-lg border px-2.5 text-base sm:h-10 sm:text-sm"
+                  >
+                    <option value="all">Todos los orígenes</option>
+                    {availableOrigins.map((origin) => (
+                      <option key={origin.code} value={origin.code}>
+                        {origin.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor={typeFilterId}
+                    className="text-ink-muted mb-1 block text-xs font-semibold tracking-wider uppercase"
+                  >
+                    Tipo de cliente
+                  </label>
+                  <select
+                    id={typeFilterId}
+                    value={advancedFilters.personTypeFilter ?? "all"}
+                    onChange={(e) =>
+                      onAdvancedFiltersChange({
+                        ...advancedFilters,
+                        personTypeFilter: e.target
+                          .value as ClientPersonTypeFilter,
+                      })
+                    }
+                    className="border-line-strong bg-surface-sunken text-ink h-11 w-full rounded-lg border px-2.5 text-base sm:h-10 sm:text-sm"
+                  >
+                    <option value="all">Todos</option>
+                    <option value="persona">Persona natural</option>
+                    <option value="empresa">Empresa</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor={districtFilterId}
+                    className="text-ink-muted mb-1 block text-xs font-semibold tracking-wider uppercase"
+                  >
+                    Distrito
+                  </label>
+                  <select
+                    id={districtFilterId}
+                    value={advancedFilters.districtFilter ?? "all"}
+                    onChange={(e) =>
+                      onAdvancedFiltersChange({
+                        ...advancedFilters,
+                        districtFilter: e.target.value,
+                      })
+                    }
+                    className="border-line-strong bg-surface-sunken text-ink h-11 w-full rounded-lg border px-2.5 text-base sm:h-10 sm:text-sm"
+                  >
+                    <option value="all">Todos los distritos</option>
+                    <option value="sin_distrito">Sin distrito</option>
+                    {availableDistricts.map((district) => (
+                      <option key={district} value={district}>
+                        {district}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor={missingFilterId}
+                    className="text-ink-muted mb-1 block text-xs font-semibold tracking-wider uppercase"
+                  >
+                    Datos faltantes
+                  </label>
+                  <select
+                    id={missingFilterId}
+                    value={advancedFilters.missingDataFilter ?? "all"}
+                    onChange={(e) =>
+                      onAdvancedFiltersChange({
+                        ...advancedFilters,
+                        missingDataFilter: e.target
+                          .value as ClientMissingDataFilterOption,
+                      })
+                    }
+                    className="border-line-strong bg-surface-sunken text-ink h-11 w-full rounded-lg border px-2.5 text-base sm:h-10 sm:text-sm"
+                  >
+                    <option value="all">Todos</option>
+                    <option value="sin_telefono">Sin teléfono</option>
+                    <option value="sin_documento">Sin documento</option>
+                    <option value="sin_correo">Sin correo</option>
+                    <option value="sin_distrito">Sin distrito</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor={phoneFilterId}
+                    className="text-ink-muted mb-1 block text-xs font-semibold tracking-wider uppercase"
+                  >
+                    Teléfono
+                  </label>
+                  <select
+                    id={phoneFilterId}
+                    value={advancedFilters.phoneFilter}
+                    onChange={(e) =>
+                      onAdvancedFiltersChange({
+                        ...advancedFilters,
+                        phoneFilter: e.target.value as ClientPhoneFilter,
+                      })
+                    }
+                    className="border-line-strong bg-surface-sunken text-ink h-11 w-full rounded-lg border px-2.5 text-base sm:h-10 sm:text-sm"
+                  >
+                    <option value="all">Todos</option>
+                    <option value="with_phone">Con teléfono</option>
+                    <option value="without_phone">Sin teléfono</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor={serviceFilterId}
+                    className="text-ink-muted mb-1 block text-xs font-semibold tracking-wider uppercase"
+                  >
+                    Servicios
+                  </label>
+                  <select
+                    id={serviceFilterId}
+                    value={advancedFilters.serviceFilter}
+                    onChange={(e) =>
+                      onAdvancedFiltersChange({
+                        ...advancedFilters,
+                        serviceFilter: e.target.value as ClientServiceFilter,
+                      })
+                    }
+                    className="border-line-strong bg-surface-sunken text-ink h-11 w-full rounded-lg border px-2.5 text-base sm:h-10 sm:text-sm"
+                  >
+                    <option value="all">Todos</option>
+                    <option value="with_services">Con servicios</option>
+                    <option value="without_services">Sin servicios</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Select de Ordenamiento */}
+        <div className="relative">
+          <label htmlFor={sortSelectId} className="sr-only">
+            Ordenar clientes
+          </label>
+          <select
+            id={sortSelectId}
+            value={currentSortIsPreset ? sortPresetValue : "custom"}
+            onChange={(e) => {
+              if (e.target.value !== "custom") {
+                onSortPresetChange(e.target.value);
+              }
+            }}
+            className="border-line bg-surface-sunken text-ink hover:border-line-strong focus-visible:outline-focus h-11 appearance-none rounded-xl border pr-8 pl-3 text-base font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-0 sm:h-10 sm:text-xs"
+          >
+            {!currentSortIsPreset && (
+              <option value="custom">Orden personalizado</option>
+            )}
+            {CLIENT_SORT_PRESET_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+          <ChevronDown
+            aria-hidden="true"
+            className="text-ink-muted pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2"
+          />
+        </div>
+
+        {/* Botón Vistas */}
+        <div ref={viewsRef} className="relative">
+          <button
+            type="button"
+            aria-expanded={viewsOpen}
+            onClick={() => {
+              setViewsOpen((prev) => !prev);
+              setFiltersOpen(false);
+            }}
+            className={`focus-visible:outline-focus inline-flex h-11 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 sm:h-10 ${
+              quickView !== "all"
+                ? "border-primary bg-primary-soft text-primary-ink"
+                : "border-line bg-surface-sunken text-ink hover:border-line-strong hover:bg-surface-raised"
+            }`}
+          >
+            <Star className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>Vistas</span>
+          </button>
+
+          {viewsOpen && (
+            <div className="border-line bg-surface-raised shadow-2 absolute top-12 right-0 z-30 w-64 max-w-[calc(100vw-2rem)] rounded-xl border p-1.5 sm:right-auto sm:left-0">
+              {CLIENT_QUICK_VIEW_OPTIONS.map((opt) => {
+                const isActive = quickView === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => {
+                      onQuickViewChange(opt.value);
+                      setViewsOpen(false);
+                    }}
+                    className={`flex min-h-11 w-full cursor-pointer flex-col items-start rounded-lg px-3 py-2 text-left transition-colors sm:min-h-0 ${
+                      isActive
+                        ? "bg-primary-soft text-primary-ink"
+                        : "text-ink hover:bg-surface-sunken"
+                    }`}
+                  >
+                    <span className="text-xs font-bold">{opt.label}</span>
+                    <span className="text-ink-muted text-xs">
+                      {opt.description}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Botón Excel (CSV real con BOM UTF-8) */}
+        <button
+          type="button"
+          onClick={onExportCsv}
+          disabled={resultsCount === 0}
+          className="border-line bg-surface-sunken text-ink hover:border-line-strong hover:bg-surface-raised focus-visible:outline-focus inline-flex h-11 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:h-10"
+        >
+          <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>Excel</span>
+        </button>
+      </div>
+
+      {/* Contador de resultados */}
+      <p
+        aria-live="polite"
+        className="text-ink-muted text-xs font-medium whitespace-nowrap tabular-nums"
+      >
+        {resultsCount} cliente(s)
+      </p>
+    </div>
+  );
+}

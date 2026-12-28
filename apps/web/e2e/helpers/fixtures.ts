@@ -6,7 +6,14 @@ export const MOCK_SUPABASE_URL =
   process.env.MOCK_SUPABASE_URL || "http://127.0.0.1:54329";
 
 export interface TestPersona {
-  key: "admin" | "operator" | "multiOrg" | "invalid";
+  key:
+    | "admin"
+    | "operator"
+    | "multiOrg"
+    | "creceAdmin"
+    | "mobileOnly"
+    | "noModules"
+    | "invalid";
   email: string;
   password: string;
   userId: string;
@@ -39,6 +46,30 @@ export const TEST_PERSONAS: Record<TestPersona["key"], TestPersona> = {
     displayName: "Carlos Mendoza",
     canAccessConfig: true,
   },
+  creceAdmin: {
+    key: "creceAdmin",
+    email: "crece@vittkly.test",
+    password: "Passw0rd!2026",
+    userId: TEST_IDS.USER_CRECE,
+    displayName: "Valeria Torres",
+    canAccessConfig: true,
+  },
+  mobileOnly: {
+    key: "mobileOnly",
+    email: "tecnico.movil@vittkly.test",
+    password: "Passw0rd!2026",
+    userId: TEST_IDS.USER_MOBILE_ONLY,
+    displayName: "Diego Rojas",
+    canAccessConfig: false,
+  },
+  noModules: {
+    key: "noModules",
+    email: "sinmodulos@vittkly.test",
+    password: "Passw0rd!2026",
+    userId: TEST_IDS.USER_NO_MODULES,
+    displayName: "Elena Salas",
+    canAccessConfig: false,
+  },
   invalid: {
     key: "invalid",
     email: "noexiste@vittkly.test",
@@ -48,6 +79,20 @@ export const TEST_PERSONAS: Record<TestPersona["key"], TestPersona> = {
     canAccessConfig: false,
   },
 };
+
+export const ALL_ETAPA1_TABLES = [
+  "clientes_configuracion",
+  "cliente_telefonos",
+  "cliente_correos",
+  "cliente_direcciones",
+  "cliente_sedes",
+  "contratos",
+  "servicios_tarifario",
+  "cotizaciones",
+  "cotizacion_items",
+  "bloqueos_modulo",
+  "preferencias_usuario",
+] as const;
 
 export const ALL_17_WEB_MUTATED_TABLES = [
   "usuarios",

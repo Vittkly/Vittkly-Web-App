@@ -5,6 +5,12 @@ import {
   pinSchema,
   internationalPhoneSchema,
   loginSchema,
+  forgotPasswordSchema,
+  resetPasswordSchema,
+  registerSchema,
+  guestAccessSchema,
+  evaluatePasswordStrength,
+  passwordValidationRegex,
   completeOAuthProfileSchema,
   oauthInvitationActivationSchema,
 } from '../index';
@@ -181,6 +187,217 @@ describe('Shared Auth & Validation Schemas', () => {
         confirmPassword: 'OtroPassword2026!',
       });
       expect(mismatch.success).toBe(false);
+    });
+  });
+
+  describe('evaluatePasswordStrength & passwordValidationRegex', () => {
+    it('evaluates all four password criteria accurately and stays consistent with regex', () => {
+      const strong = evaluatePasswordStrength('Vittkly2026!');
+      expect(strong).toEqual({
+        minLength: true,
+        hasUppercase: true,
+        hasNumber: true,
+        hasSpecialChar: true,
+        isValid: true,
+        validCount: 4,
+      });
+      expect(passwordValidationRegex.test('Vittkly2026!')).toBe(true);
+
+      const weak = evaluatePasswordStrength('abc');
+      expect(weak).toEqual({
+        minLength: false,
+        hasUppercase: false,
+        hasNumber: false,
+        hasSpecialChar: false,
+        isValid: false,
+        validCount: 0,
+      });
+      expect(passwordValidationRegex.test('abc')).toBe(false);
+
+      const partial = evaluatePasswordStrength('vittkly2026');
+      expect(partial.isValid).toBe(false);
+      expect(partial.validCount).toBe(2);
+    });
+  });
+
+  describe('forgotPasswordSchema & resetPasswordSchema', () => {
+    it('validates forgot password emails and trims whitespace', () => {
+      const ok = forgotPasswordSchema.safeParse({ email: '  soporte@vittkly.com  ' });
+      expect(ok.success).toBe(true);
+      if (ok.success) expect(ok.data.email).toBe('soporte@vittkly.com');
+
+      expect(forgotPasswordSchema.safeParse({ email: '' }).success).toBe(false);
+      expect(forgotPasswordSchema.safeParse({ email: 'invalido' }).success).toBe(false);
+    });
+
+    it('validates reset password strength and confirmation match', () => {
+      expect(
+        resetPasswordSchema.safeParse({
+          password: 'Vittkly2026!',
+          confirmPassword: 'Vittkly2026!',
+        }).success,
+      ).toBe(true);
+
+      const mismatch = resetPasswordSchema.safeParse({
+        password: 'Vittkly2026!',
+        confirmPassword: 'Diferente2026!',
+      });
+      expect(mismatch.success).toBe(false);
+      if (!mismatch.success) {
+        expect(mismatch.error.issues[0]?.path).toEqual(['confirmPassword']);
+      }
+
+      expect(
+        resetPasswordSchema.safeParse({
+          password: 'weak',
+          confirmPassword: 'weak',
+        }).success,
+      ).toBe(false);
+    });
+  });
+
+  describe('registerSchema', () => {
+    const validRegisterPayload = {
+      fullName: 'Lucía Mendoza',
+      tipoDocumento: 'DNI' as const,
+      numeroDocumento: '45678901',
+      companyName: 'Servicios Lima SAC',
+      departamento: 'Lima',
+      provincia: 'Lima',
+      distrito: 'Miraflores',
+      ruc: '20609000008',
+      email: 'lucia@servicioslima.pe',
+      password: 'Vittkly2026!',
+      confirmPassword: 'Vittkly2026!',
+    };
+
+    it('accepts valid registration and applies default planCode/periodo', () => {
+      const result = registerSchema.safeParse(validRegisterPayload);
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.planCode).toBe('crece');
+        expect(result.data.periodo).toBe('mensual');
+      }
+    });
+
+    it('requires departamento, provincia, and distrito ubigeo fields', () => {
+      const missingUbigeo = registerSchema.safeParse({
+        ...validRegisterPayload,
+        departamento: '',
+        provincia: '',
+        distrito: '',
+      });
+      expect(missingUbigeo.success).toBe(false);
+      if (!missingUbigeo.success) {
+        const fields = missingUbigeo.error.issues.map((i) => i.path[0]);
+        expect(fields).toContain('departamento');
+        expect(fields).toContain('provincia');
+        expect(fields).toContain('distrito');
+      }
+    });
+
+    it('enforces 8 numeric digits for DNI while allowing alphanumeric CE/pasaporte', () => {
+      expect(
+        registerSchema.safeParse({
+          ...validRegisterPayload,
+          tipoDocumento: 'DNI',
+          numeroDocumento: '123456',
+        }).success,
+      ).toBe(false);
+
+      expect(
+        registerSchema.safeParse({
+          ...validRegisterPayload,
+          tipoDocumento: 'carné de extranjería',
+          numeroDocumento: 'CE0012345',
+        }).success,
+      ).toBe(true);
+    });
+
+    it('validates optional RUC using SUNAT prefixes (10/15/17/20) + Module-11 and password confirmation', () => {
+      expect(registerSchema.safeParse({ ...validRegisterPayload, ruc: '' }).success).toBe(true);
+      expect(
+        registerSchema.safeParse({ ...validRegisterPayload, ruc: '10100000003' }).success,
+      ).toBe(true);
+      expect(
+        registerSchema.safeParse({ ...validRegisterPayload, ruc: '15100000005' }).success,
+      ).toBe(true);
+      expect(
+        registerSchema.safeParse({ ...validRegisterPayload, ruc: '17100000008' }).success,
+      ).toBe(true);
+      expect(
+        registerSchema.safeParse({ ...validRegisterPayload, ruc: '20609000008' }).success,
+      ).toBe(true);
+      // Invalid prefix
+      expect(
+        registerSchema.safeParse({ ...validRegisterPayload, ruc: '30609000008' }).success,
+      ).toBe(false);
+      // Valid prefix 10 but invalid Module-11 check digit (expected 9, got 2)
+      expect(
+        registerSchema.safeParse({ ...validRegisterPayload, ruc: '10456789012' }).success,
+      ).toBe(false);
+      expect(
+        registerSchema.safeParse({ ...validRegisterPayload, confirmPassword: 'OtraPassword1!' })
+          .success,
+      ).toBe(false);
+    });
+  });
+
+  describe('guestAccessSchema', () => {
+    it('accepts optional VK-XXXX-XXXX invitation code case-insensitively and rejects invalid format', () => {
+      expect(
+        guestAccessSchema.safeParse({
+          fullName: 'Pedro Salas',
+          email: 'pedro@cliente.pe',
+          password: 'secret',
+        }).success,
+      ).toBe(true);
+
+      expect(
+        guestAccessSchema.safeParse({
+          fullName: 'Pedro Salas',
+          email: 'pedro@cliente.pe',
+          password: 'secret',
+          invitationCode: 'vk-ab12-cd34',
+        }).success,
+      ).toBe(true);
+
+      expect(
+        guestAccessSchema.safeParse({
+          fullName: 'Pedro Salas',
+          email: 'pedro@cliente.pe',
+          password: 'secret',
+          invitationCode: 'INVALID-123',
+        }).success,
+      ).toBe(false);
+
+      expect(
+        guestAccessSchema.safeParse({
+          fullName: 'Pedro Salas',
+          email: 'pedro@cliente.pe',
+          password: '123',
+        }).success,
+      ).toBe(false);
+    });
+  });
+
+  describe('completeOAuthProfileSchema international & CE/pasaporte', () => {
+    it('accepts CE/pasaporte documents and international non-+51 phone numbers', () => {
+      const parsed = completeOAuthProfileSchema.safeParse({
+        firstName: 'Sofia',
+        lastName: 'Rojas',
+        tipoDocumento: 'CE',
+        numeroDocumento: 'ce 00123456',
+        countryPrefix: '+56',
+        phone: '912345678',
+        acceptTerms: true,
+      });
+      expect(parsed.success).toBe(true);
+      if (parsed.success) {
+        expect(parsed.data.tipoDocumento).toBe('carné de extranjería');
+        expect(parsed.data.numeroDocumento).toBe('CE00123456');
+        expect(parsed.data.phoneE164).toBe('+56912345678');
+      }
     });
   });
 });

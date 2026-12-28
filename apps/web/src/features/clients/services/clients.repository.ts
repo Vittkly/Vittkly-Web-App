@@ -1117,3 +1117,4 @@ export async function updateClientInDb(
 }
 
 export * from "./clients-profile.repository";
+export * from "./clients-directory.repository";
