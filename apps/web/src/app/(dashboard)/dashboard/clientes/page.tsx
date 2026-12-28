@@ -1,5 +1,6 @@
 import React from "react";
 import { notFound, redirect } from "next/navigation";
+import { parseClientDirectorySearchParams } from "@vittkly/shared";
 import { resolveActiveOrganization } from "@/features/tenants/services/tenants.service";
 import { resolveDynamicModulePage } from "@/features/dashboard/services/module-route.service";
 import { DashboardHeader } from "@/features/dashboard/components/DashboardHeader";
@@ -17,7 +18,19 @@ import { toLockedModuleProps } from "@/features/clients/utils/client-route-props
 export default async function ClientsDirectoryPage({
   searchParams,
 }: {
-  searchParams: Promise<{ nuevo?: string }>;
+  searchParams: Promise<{
+    nuevo?: string;
+    q?: string;
+    origen?: string;
+    distrito?: string;
+    tipo?: string;
+    segmento?: string;
+    orden?: string;
+    ultimo_servicio?: string;
+    total_comprado?: string;
+    seguimiento?: string;
+    faltantes?: string;
+  }>;
 }) {
   const { userId, active } = await resolveActiveOrganization();
   if (!userId) redirect("/login");
@@ -31,9 +44,11 @@ export default async function ClientsDirectoryPage({
   }
 
   const { context } = resolution;
-  const [{ nuevo }, bundle, config, canEdit] = await Promise.all([
-    searchParams,
-    listClientsWithSegments(active.id),
+  const resolvedSearchParams = await searchParams;
+  const filters = parseClientDirectorySearchParams(resolvedSearchParams);
+
+  const [bundle, config, canEdit] = await Promise.all([
+    listClientsWithSegments(active.id, filters),
     getClientsConfig(active.id),
     canUserEditClients(active.id),
   ]);
@@ -59,7 +74,7 @@ export default async function ClientsDirectoryPage({
         empresaId={active.id}
         config={config}
         canEdit={canEdit}
-        openNewOnMount={nuevo === "1"}
+        openNewOnMount={resolvedSearchParams.nuevo === "1"}
       />
     </div>
   );

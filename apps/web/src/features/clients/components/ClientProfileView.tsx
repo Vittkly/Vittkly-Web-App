@@ -39,6 +39,7 @@ export interface ClientProfileViewProps {
   config?: ClientConfigCatalog;
   clientDetail?: ClientDetail | null;
   canEdit?: boolean;
+  backHref?: string;
 }
 
 type HistoryTab = "ordenes" | "cotizaciones";
@@ -88,6 +89,7 @@ export function ClientProfileView({
   config,
   clientDetail,
   canEdit = false,
+  backHref = "/dashboard/clientes",
 }: ClientProfileViewProps) {
   const router = useRouter();
   const [segment, setSegment] = useState<ResolvedClientSegment>(
@@ -139,7 +141,7 @@ export function ClientProfileView({
       {/* Navegación superior */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Link
-          href="/dashboard/clientes"
+          href={backHref}
           className="text-ink-muted hover:text-ink inline-flex min-h-10 items-center gap-1.5 text-xs font-semibold transition-colors"
         >
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />

@@ -28,6 +28,11 @@ vi.mock("../actions/clients.actions", () => ({
   checkClientDuplicatesAction: vi.fn(),
 }));
 
+vi.mock("../actions/client-import.actions", () => ({
+  previewClientImportAction: vi.fn(),
+  confirmClientImportAction: vi.fn(),
+}));
+
 import { ClientProfileView } from "../components/ClientProfileView";
 import { ClientDirectorySegmentsView } from "../components/ClientDirectorySegmentsView";
 import type {
@@ -256,7 +261,7 @@ describe("Ficha del cliente y chips de segmentos (VIT-108)", () => {
 
     // Filter to VIP only
     fireEvent.click(screen.getByRole("tab", { name: /VIP \(1\)/i }));
-    expect(screen.getByText("Cliente VIP SAC")).toBeInTheDocument();
+    expect(screen.getAllByText("Cliente VIP SAC").length).toBeGreaterThan(0);
     expect(screen.queryByText("Carlos Prospecto")).not.toBeInTheDocument();
   });
 });

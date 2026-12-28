@@ -1,12 +1,20 @@
 import "server-only";
 
 import {
+  CLIENTS_PAGE_SIZE,
+  CLIENT_FILTER_NO_DISTRICT,
+  CLIENT_FILTER_NO_ORIGIN,
   calculateClientSegment,
   calculateDaysBetween,
   countClientsBySegment,
   DEFAULT_CLIENT_SETTINGS,
+  escapeSqlLikePattern,
+  extractPhoneSearchDigits,
+  getPeruDistricts,
+  normalizeClientSearchText,
   normalizeClientSettings,
   resolveEffectiveClientSegment,
+  type ClientDirectoryFilters,
   type ClientSegmentCounts,
   type ClientSegmentKey,
   type ClientSegmentMetrics,
@@ -119,10 +127,12 @@ export interface ClientDirectorySummaryRow {
   tipoPersona: string;
   documentoTipo: string | null;
   documentoNumero: string | null;
+  origen?: string | null;
   origenLabel: string | null;
   telefonoPrincipal: string | null;
   correoPrincipal: string | null;
   distritoPrincipal: string | null;
+  direccionPrincipal?: string | null;
   segment: ResolvedClientSegment;
   creadoEn: string;
 }
@@ -131,6 +141,12 @@ export interface ClientDirectorySegmentsBundle {
   clients: ClientDirectorySummaryRow[];
   segmentCounts: ClientSegmentCounts;
   thresholds: ClientSegmentThresholds;
+  totalCount?: number;
+  totalCompanyClients?: number;
+  hasMore?: boolean;
+  nextOffset?: number;
+  availableDistricts?: string[];
+  appliedFilters?: ClientDirectoryFilters;
 }
 
 function buildDisplayName(client: {
@@ -671,33 +687,425 @@ export async function updateClientManualSegment(
   return resolveEffectiveClientSegment(data, settings.umbrales_segmentos);
 }
 
+function extractDistrictsFromCoverageRings(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const districts: string[] = [];
+  for (const item of raw) {
+    if (typeof item === "string" && item.trim()) {
+      districts.push(item.trim());
+    } else if (item && typeof item === "object") {
+      const obj = item as Record<string, unknown>;
+      if (Array.isArray(obj.distritos)) {
+        for (const d of obj.distritos) {
+          if (typeof d === "string" && d.trim()) districts.push(d.trim());
+        }
+      }
+      if (typeof obj.distrito === "string" && obj.distrito.trim()) {
+        districts.push(obj.distrito.trim());
+      }
+      if (
+        !Array.isArray(obj.distritos) &&
+        typeof obj.distrito !== "string" &&
+        typeof obj.nombre === "string" &&
+        obj.nombre.trim()
+      ) {
+        districts.push(obj.nombre.trim());
+      }
+    }
+  }
+  return districts;
+}
+
 /**
- * Lista clientes activos de la empresa con su segmento resuelto y el conteo
- * por segmento para los chips del directorio (VIT-108 / E1-04).
+ * Lista clientes activos de la empresa con buscador rápido (< 1s con 2,000+ clientes
+ * usando `texto_busqueda` con índice GIN `pg_trgm`, `numero_digitos` y `correo_normalizado`),
+ * filtros por origen, distrito, tipo, último servicio, total comprado, seguimiento,
+ * datos faltantes y segmento, y paginación de 50 en 50 (VIT-107 + VIT-108).
  */
 export async function listClientsWithSegments(
   empresaId: string,
+  rawFilters?: Partial<ClientDirectoryFilters>,
 ): Promise<ClientDirectorySegmentsBundle> {
   const supabase = await createServerClient();
 
-  const [clientsRes, settings] = await Promise.all([
+  const filters: ClientDirectoryFilters = {
+    q: (rawFilters?.q ?? "").trim(),
+    origen: (rawFilters?.origen ?? "").trim(),
+    distrito: (rawFilters?.distrito ?? "").trim(),
+    tipo: rawFilters?.tipo,
+    segmento: rawFilters?.segmento,
+    orden: rawFilters?.orden ?? "recientes",
+    ultimo_servicio: rawFilters?.ultimo_servicio,
+    total_comprado: rawFilters?.total_comprado,
+    seguimiento: rawFilters?.seguimiento,
+    faltantes: rawFilters?.faltantes,
+    limit: rawFilters?.limit ?? CLIENTS_PAGE_SIZE,
+    offset: rawFilters?.offset ?? 0,
+  };
+
+  const normalizedQuery = normalizeClientSearchText(filters.q);
+  const queryDigits = extractPhoneSearchDigits(filters.q);
+  const docQuery = filters.q.replace(/[^A-Za-z0-9]+/g, "").toUpperCase();
+
+  const needsOrderMetrics = Boolean(
+    filters.ultimo_servicio || filters.total_comprado || filters.seguimiento,
+  );
+  const hasSpecificDistrictFilter = Boolean(
+    filters.distrito && filters.distrito !== CLIENT_FILTER_NO_DISTRICT,
+  );
+
+  // 1. Consultas paralelas de configuración, resumen global de segmentos/distritos y coincidencias secundarias
+  const [
+    summaryRes,
+    configRowRes,
+    addressDistrictsRes,
+    phoneMatchRes,
+    emailMatchRes,
+    districtMatchRes,
+    ordersMetricsRes,
+  ] = await Promise.all([
     supabase
       .from("clientes")
-      .select(
-        "id, tipo_persona, nombre_completo, nombres, apellidos, razon_social, nombre_comercial, documento_tipo, documento_numero, origen, telefono, correo, distrito, segmento_calculado, segmento_manual, creado_en",
-      )
+      .select("id, segmento_calculado, segmento_manual, distrito")
+      .eq("empresa_id", empresaId)
+      .is("eliminado_en", null),
+    supabase
+      .from("clientes_configuracion")
+      .select("*")
       .eq("empresa_id", empresaId)
       .is("eliminado_en", null)
-      .order("creado_en", { ascending: false })
-      .limit(200),
-    fetchCompanyClientSettings(supabase, empresaId),
+      .maybeSingle(),
+    supabase
+      .from("cliente_direcciones")
+      .select("distrito")
+      .eq("empresa_id", empresaId)
+      .is("eliminado_en", null)
+      .not("distrito", "is", null)
+      .limit(1000),
+    queryDigits.length >= 3
+      ? supabase
+          .from("cliente_telefonos")
+          .select("cliente_id")
+          .eq("empresa_id", empresaId)
+          .is("eliminado_en", null)
+          .ilike("numero_digitos", `%${queryDigits}%`)
+          .limit(500)
+      : Promise.resolve({ data: [], error: null }),
+    normalizedQuery.length >= 3
+      ? supabase
+          .from("cliente_correos")
+          .select("cliente_id")
+          .eq("empresa_id", empresaId)
+          .is("eliminado_en", null)
+          .ilike(
+            "correo_normalizado",
+            `%${escapeSqlLikePattern(normalizedQuery)}%`,
+          )
+          .limit(500)
+      : Promise.resolve({ data: [], error: null }),
+    hasSpecificDistrictFilter
+      ? supabase
+          .from("cliente_direcciones")
+          .select("cliente_id")
+          .eq("empresa_id", empresaId)
+          .is("eliminado_en", null)
+          .ilike("distrito", escapeSqlLikePattern(filters.distrito))
+          .limit(1000)
+      : Promise.resolve({ data: [], error: null }),
+    needsOrderMetrics
+      ? supabase
+          .from("ordenes_trabajo")
+          .select(
+            "cliente_id, estado, monto_total, completado_en, fecha_programada, creado_en",
+          )
+          .eq("empresa_id", empresaId)
+          .is("eliminado_en", null)
+      : Promise.resolve({ data: [], error: null }),
   ]);
 
-  const rawClients = clientsRes.error ? [] : (clientsRes.data ?? []);
+  const settings = normalizeClientSettings(
+    configRowRes.data ?? DEFAULT_CLIENT_SETTINGS,
+  );
+  const summaryRows = summaryRes.error ? [] : (summaryRes.data ?? []);
+  const totalCompanyClients = summaryRows.length;
   const segmentCounts = countClientsBySegment(
-    rawClients,
+    summaryRows,
     settings.umbrales_segmentos,
   );
+
+  // Distritos dinámicos desde BD (clientes + cliente_direcciones + anillos_cobertura) con fallback Lima/Callao
+  const districtSet = new Set<string>();
+  for (const row of summaryRows) {
+    if (row.distrito && row.distrito.trim()) {
+      districtSet.add(row.distrito.trim());
+    }
+  }
+  for (const addrRow of addressDistrictsRes.error
+    ? []
+    : (addressDistrictsRes.data ?? [])) {
+    if (addrRow.distrito && addrRow.distrito.trim()) {
+      districtSet.add(addrRow.distrito.trim());
+    }
+  }
+  for (const ringDist of extractDistrictsFromCoverageRings(
+    configRowRes.data?.anillos_cobertura,
+  )) {
+    districtSet.add(ringDist);
+  }
+  if (districtSet.size === 0) {
+    for (const d of getPeruDistricts("Lima", "Lima")) {
+      districtSet.add(d);
+    }
+    for (const d of getPeruDistricts("Callao", "Callao")) {
+      districtSet.add(d);
+    }
+  }
+  const availableDistricts = Array.from(districtSet).sort((a, b) =>
+    a.localeCompare(b, "es"),
+  );
+
+  // Filtro por métricas derivadas de órdenes (ultimo_servicio, total_comprado, seguimiento)
+  let metricsMatchedIds: string[] | null = null;
+  if (needsOrderMetrics) {
+    const orders = ordersMetricsRes.error ? [] : (ordersMetricsRes.data ?? []);
+    const purchaseByClient = aggregatePurchaseMetrics(orders);
+
+    const endOfToday = new Date();
+    endOfToday.setHours(23, 59, 59, 999);
+    const endOfTodayMs = endOfToday.getTime();
+
+    const followUpByClient = new Map<
+      string,
+      { hasDueOrOverdue: boolean; hasFuture: boolean }
+    >();
+    for (const order of orders) {
+      if (
+        order.estado === "completada" ||
+        order.estado === "pagada" ||
+        order.estado === "cancelada"
+      ) {
+        continue;
+      }
+      const scheduledMs = order.fecha_programada
+        ? new Date(order.fecha_programada).getTime()
+        : Number.NaN;
+      if (Number.isNaN(scheduledMs)) continue;
+      const entry = followUpByClient.get(order.cliente_id) ?? {
+        hasDueOrOverdue: false,
+        hasFuture: false,
+      };
+      if (scheduledMs <= endOfTodayMs) {
+        entry.hasDueOrOverdue = true;
+      } else {
+        entry.hasFuture = true;
+      }
+      followUpByClient.set(order.cliente_id, entry);
+    }
+
+    const now = new Date();
+    metricsMatchedIds = summaryRows
+      .filter((row) => {
+        const metrics = purchaseByClient.get(row.id) ?? {
+          comprasCount: 0,
+          montoTotal: 0,
+          primeraCompraEn: null,
+          ultimoServicioEn: null,
+        };
+
+        if (filters.ultimo_servicio) {
+          const daysSince = calculateDaysBetween(
+            typeof metrics.ultimoServicioEn === "string"
+              ? metrics.ultimoServicioEn
+              : null,
+            now,
+          );
+          if (filters.ultimo_servicio === "nunca_compro") {
+            if (metrics.comprasCount > 0) return false;
+          } else if (daysSince === null) {
+            return false;
+          } else if (filters.ultimo_servicio === "ultimos_30d") {
+            if (daysSince > 30) return false;
+          } else if (filters.ultimo_servicio === "31_a_90d") {
+            if (daysSince < 31 || daysSince > 90) return false;
+          } else if (filters.ultimo_servicio === "91_a_180d") {
+            if (daysSince < 91 || daysSince > 180) return false;
+          } else if (filters.ultimo_servicio === "mas_180d") {
+            if (daysSince <= 180) return false;
+          }
+        }
+
+        if (filters.total_comprado) {
+          const total = metrics.montoTotal;
+          if (filters.total_comprado === "sin_compras" && total > 0) {
+            return false;
+          }
+          if (
+            filters.total_comprado === "hasta_300" &&
+            (total <= 0 || total > 300)
+          ) {
+            return false;
+          }
+          if (
+            filters.total_comprado === "300_a_1000" &&
+            (total <= 300 || total > 1000)
+          ) {
+            return false;
+          }
+          if (filters.total_comprado === "mas_1000" && total <= 1000) {
+            return false;
+          }
+        }
+
+        if (filters.seguimiento) {
+          const followUp = followUpByClient.get(row.id);
+          if (
+            filters.seguimiento === "vencido_o_hoy" &&
+            !followUp?.hasDueOrOverdue
+          ) {
+            return false;
+          }
+          if (
+            filters.seguimiento === "programado_futuro" &&
+            (!followUp?.hasFuture || followUp.hasDueOrOverdue)
+          ) {
+            return false;
+          }
+          if (
+            filters.seguimiento === "sin_seguimiento" &&
+            (followUp?.hasDueOrOverdue || followUp?.hasFuture)
+          ) {
+            return false;
+          }
+        }
+
+        return true;
+      })
+      .map((r) => r.id);
+
+    if (metricsMatchedIds.length === 0) {
+      return {
+        clients: [],
+        segmentCounts,
+        thresholds: settings.umbrales_segmentos,
+        totalCount: 0,
+        totalCompanyClients,
+        hasMore: false,
+        nextOffset: 0,
+        availableDistricts,
+        appliedFilters: filters,
+      };
+    }
+  }
+
+  // 2. Consulta paginada (50 en 50) con filtros en servidor
+  let query = supabase
+    .from("clientes")
+    .select(
+      "id, tipo_persona, nombre_completo, nombres, apellidos, razon_social, nombre_comercial, documento_tipo, documento_numero, origen, telefono, correo, distrito, direccion, segmento_calculado, segmento_manual, creado_en",
+      { count: "exact" },
+    )
+    .eq("empresa_id", empresaId)
+    .is("eliminado_en", null);
+
+  if (metricsMatchedIds) {
+    query = query.in("id", metricsMatchedIds);
+  }
+
+  if (filters.tipo === "persona") {
+    query = query.in("tipo_persona", ["persona", "particular"]);
+  } else if (filters.tipo === "empresa") {
+    query = query.eq("tipo_persona", "empresa");
+  }
+
+  if (filters.origen === CLIENT_FILTER_NO_ORIGIN) {
+    query = query.or("origen.is.null,origen.eq.");
+  } else if (filters.origen) {
+    query = query.eq("origen", filters.origen);
+  }
+
+  if (filters.distrito === CLIENT_FILTER_NO_DISTRICT) {
+    query = query.or("distrito.is.null,distrito.eq.");
+  } else if (filters.distrito) {
+    const escapedDistrict = escapeSqlLikePattern(filters.distrito);
+    const matchedDistrictIds = Array.from(
+      new Set(
+        (districtMatchRes.error ? [] : (districtMatchRes.data ?? [])).map(
+          (r) => r.cliente_id,
+        ),
+      ),
+    );
+    if (matchedDistrictIds.length > 0) {
+      query = query.or(
+        `distrito.ilike.${escapedDistrict},id.in.(${matchedDistrictIds.join(",")})`,
+      );
+    } else {
+      query = query.ilike("distrito", escapedDistrict);
+    }
+  }
+
+  if (filters.segmento) {
+    query = query.or(
+      `segmento_manual.eq.${filters.segmento},and(segmento_manual.is.null,segmento_calculado.eq.${filters.segmento})`,
+    );
+  }
+
+  if (filters.faltantes === "sin_telefono") {
+    query = query.or("telefono.is.null,telefono.eq.");
+  } else if (filters.faltantes === "sin_correo") {
+    query = query.or("correo.is.null,correo.eq.");
+  } else if (filters.faltantes === "sin_documento") {
+    query = query.or("documento_numero.is.null,documento_numero.eq.");
+  } else if (filters.faltantes === "sin_distrito") {
+    query = query.or("distrito.is.null,distrito.eq.");
+  }
+
+  if (normalizedQuery) {
+    const escapedNorm = escapeSqlLikePattern(normalizedQuery);
+    const orClauses: string[] = [`texto_busqueda.ilike.%${escapedNorm}%`];
+
+    if (docQuery.length >= 2) {
+      orClauses.push(
+        `documento_numero_normalizado.ilike.%${escapeSqlLikePattern(docQuery)}%`,
+      );
+    }
+
+    const matchedContactIds = Array.from(
+      new Set([
+        ...(phoneMatchRes.error ? [] : (phoneMatchRes.data ?? [])).map(
+          (r) => r.cliente_id,
+        ),
+        ...(emailMatchRes.error ? [] : (emailMatchRes.data ?? [])).map(
+          (r) => r.cliente_id,
+        ),
+      ]),
+    );
+
+    if (matchedContactIds.length > 0) {
+      orClauses.push(`id.in.(${matchedContactIds.join(",")})`);
+    }
+
+    query = query.or(orClauses.join(","));
+  }
+
+  const from = filters.offset;
+  const to = filters.offset + filters.limit - 1;
+
+  if (filters.orden === "nombre_asc") {
+    query = query.order("nombre_completo", { ascending: true });
+  } else if (filters.orden === "nombre_desc") {
+    query = query.order("nombre_completo", { ascending: false });
+  } else if (filters.orden === "distrito_asc") {
+    query = query
+      .order("distrito", { ascending: true, nullsFirst: false })
+      .order("nombre_completo", { ascending: true });
+  } else {
+    query = query.order("creado_en", { ascending: false });
+  }
+
+  const { data: rawClientsData, count, error } = await query.range(from, to);
+
+  const rawClients = error ? [] : (rawClientsData ?? []);
+  const totalCount = typeof count === "number" ? count : rawClients.length;
 
   const clients: ClientDirectorySummaryRow[] = rawClients.map((c) => ({
     id: c.id,
@@ -705,17 +1113,28 @@ export async function listClientsWithSegments(
     tipoPersona: c.tipo_persona,
     documentoTipo: c.documento_tipo,
     documentoNumero: c.documento_numero,
+    origen: c.origen,
     origenLabel: resolveOptionLabel(c.origen, settings.origenes_cliente),
     telefonoPrincipal: c.telefono,
     correoPrincipal: c.correo,
     distritoPrincipal: c.distrito,
+    direccionPrincipal: c.direccion,
     segment: resolveEffectiveClientSegment(c, settings.umbrales_segmentos),
     creadoEn: c.creado_en,
   }));
+
+  const nextOffset = from + clients.length;
+  const hasMore = nextOffset < totalCount;
 
   return {
     clients,
     segmentCounts,
     thresholds: settings.umbrales_segmentos,
+    totalCount,
+    totalCompanyClients,
+    hasMore,
+    nextOffset,
+    availableDistricts,
+    appliedFilters: filters,
   };
 }

@@ -2,15 +2,19 @@
 
 import { revalidatePath } from "next/cache";
 import {
+  ClientDirectoryFiltersSchema,
   UpdateClientManualSegmentSchema,
+  type ClientDirectoryFilters,
   type ResolvedClientSegment,
   type UpdateClientManualSegmentInput,
 } from "@vittkly/shared";
 import { resolveActiveOrganization } from "@/features/tenants/services/tenants.service";
 import { getDashboardContext } from "@/features/dashboard/services/modules.service";
 import {
+  listClientsWithSegments,
   recalculateCompanyClientSegments,
   updateClientManualSegment,
+  type ClientDirectorySegmentsBundle,
 } from "../services/clients.repository";
 
 export type ClientProfileActionErrorCode =
@@ -22,6 +26,10 @@ export type UpdateClientManualSegmentResult =
 
 export type RecalculateClientSegmentsResult =
   | { ok: true; evaluatedCount: number; updatedCount: number }
+  | { ok: false; code: ClientProfileActionErrorCode; error: string };
+
+export type LoadClientsDirectoryPageResult =
+  | { ok: true; data: ClientDirectorySegmentsBundle }
   | { ok: false; code: ClientProfileActionErrorCode; error: string };
 
 async function assertClientsModuleAccess(): Promise<
@@ -110,6 +118,38 @@ export async function recalculateClientSegmentsAction(): Promise<RecalculateClie
         err instanceof Error
           ? err.message
           : "No se pudieron recalcular los segmentos.",
+    };
+  }
+}
+
+export async function loadClientsDirectoryPageAction(
+  input: Partial<ClientDirectoryFilters>,
+): Promise<LoadClientsDirectoryPageResult> {
+  const access = await assertClientsModuleAccess();
+  if (!access.ok) return access;
+
+  const parsed = ClientDirectoryFiltersSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      code: "VALIDATION_ERROR",
+      error:
+        parsed.error.issues[0]?.message ||
+        "Los filtros de búsqueda no son válidos.",
+    };
+  }
+
+  try {
+    const data = await listClientsWithSegments(access.empresaId, parsed.data);
+    return { ok: true, data };
+  } catch (err) {
+    return {
+      ok: false,
+      code: "INTERNAL_ERROR",
+      error:
+        err instanceof Error
+          ? err.message
+          : "No se pudo cargar la lista de clientes.",
     };
   }
 }

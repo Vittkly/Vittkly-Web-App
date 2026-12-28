@@ -1,5 +1,6 @@
 import React from "react";
 import { notFound, redirect } from "next/navigation";
+import { sanitizeClientsReturnHref } from "@vittkly/shared";
 import { resolveActiveOrganization } from "@/features/tenants/services/tenants.service";
 import { resolveDynamicModulePage } from "@/features/dashboard/services/module-route.service";
 import { DashboardHeader } from "@/features/dashboard/components/DashboardHeader";
@@ -17,10 +18,14 @@ const UUID_REGEX =
 
 export default async function ClientDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams?: Promise<{ from?: string }>;
 }) {
   const { id } = await params;
+  const resolvedSearchParams = searchParams ? await searchParams : undefined;
+  const backHref = sanitizeClientsReturnHref(resolvedSearchParams?.from);
   if (!UUID_REGEX.test(id)) notFound();
 
   const { userId, active } = await resolveActiveOrganization();
@@ -65,6 +70,7 @@ export default async function ClientDetailPage({
         config={config}
         clientDetail={clientDetail}
         canEdit={canEdit}
+        backHref={backHref}
       />
     </div>
   );
