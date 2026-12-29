@@ -92,30 +92,6 @@ function getSafeAdminClient() {
   }
 }
 
-function splitNameParts(rawFullName: string): {
-  firstName: string;
-  lastName: string;
-} {
-  const cleaned = rawFullName.trim().replace(/\s+/g, " ");
-  if (!cleaned) {
-    return { firstName: "", lastName: "" };
-  }
-  const words = cleaned.split(" ");
-  if (words.length >= 4) {
-    return {
-      firstName: words.slice(0, 2).join(" "),
-      lastName: words.slice(2).join(" "),
-    };
-  }
-  if (words.length >= 2) {
-    return {
-      firstName: words[0] ?? "",
-      lastName: words.slice(1).join(" "),
-    };
-  }
-  return { firstName: cleaned, lastName: "" };
-}
-
 export function extractPrefilledNames(
   user: User,
   usuarioRow: UsuarioRowLite | null,

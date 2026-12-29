@@ -8,9 +8,9 @@ import {
   within,
 } from "@testing-library/react";
 
-const mockSelectOrganizationAction = vi.fn((_formData: FormData) =>
-  Promise.resolve(),
-);
+const mockSelectOrganizationAction = vi.fn<
+  (formData: FormData) => Promise<void>
+>(() => Promise.resolve());
 
 vi.mock("@/features/tenants/actions/tenants.actions", () => ({
   selectOrganizationAction: (formData: FormData) =>

@@ -25,9 +25,9 @@ vi.mock("@/features/dashboard/actions/menu-preferences.actions", () => ({
     )(input),
 }));
 
-const mockSelectOrganizationAction = vi.fn((_formData: FormData) =>
-  Promise.resolve(),
-);
+const mockSelectOrganizationAction = vi.fn<
+  (formData: FormData) => Promise<void>
+>(() => Promise.resolve());
 
 vi.mock("@/features/tenants/actions/tenants.actions", () => ({
   selectOrganizationAction: (formData: FormData) =>

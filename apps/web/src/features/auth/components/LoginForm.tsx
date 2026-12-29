@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useActionState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Clock, Users, AlertCircle } from "lucide-react";
+import { Clock, AlertCircle } from "lucide-react";
 import { loginAction } from "@/features/auth/actions/auth.actions";
 import { useOAuthSignIn } from "@/features/auth/hooks/useOAuthSignIn";
 import type { AuthActionState } from "@/features/auth/types/auth.types";

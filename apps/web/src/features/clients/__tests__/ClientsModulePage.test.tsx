@@ -427,10 +427,19 @@ describe("ClientsModulePage", () => {
     expect(screen.getByText("2 cliente(s)")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /^Filtros$/i }));
-    fireEvent.change(screen.getByLabelText("Datos faltantes"), {
+    const filtersRegion = screen.getByRole("region", {
+      name: "Filtros avanzados de clientes",
+    });
+    expect(filtersRegion).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Datos que faltan"), {
       target: { value: "sin_correo" },
     });
     expect(screen.getByText("1 cliente(s)")).toBeInTheDocument();
     expect(screen.getAllByText("Beto Gómez").length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole("button", { name: "Listo" }));
+    expect(
+      screen.queryByRole("region", { name: "Filtros avanzados de clientes" }),
+    ).not.toBeInTheDocument();
   });
 });
