@@ -13,6 +13,7 @@ const mockUpdateClientInDb = vi.fn();
 const mockGetClientDetail = vi.fn();
 const mockGetClientEffectiveSegment = vi.fn();
 const mockGetClientHistoryById = vi.fn();
+const mockGetClientAuditHistoryById = vi.fn();
 
 vi.mock("next/cache", () => ({
   revalidatePath: (...args: unknown[]) => mockRevalidatePath(...args),
@@ -41,6 +42,8 @@ vi.mock("../../services/clients.repository", () => ({
     mockGetClientEffectiveSegment(...args),
   getClientHistoryById: (...args: unknown[]) =>
     mockGetClientHistoryById(...args),
+  getClientAuditHistoryById: (...args: unknown[]) =>
+    mockGetClientAuditHistoryById(...args),
 }));
 
 import {
@@ -414,6 +417,7 @@ describe("clients.actions (VIT-106)", () => {
         orders: [],
         quotes: [],
       });
+      mockGetClientAuditHistoryById.mockResolvedValueOnce([]);
 
       const res = await getClientFichaDataAction(VALID_CLIENT_ID);
       expect(res).toEqual({
@@ -432,6 +436,10 @@ describe("clients.actions (VIT-106)", () => {
         "emp-1",
         VALID_CLIENT_ID,
       );
+      expect(mockGetClientAuditHistoryById).toHaveBeenCalledWith(
+        "emp-1",
+        VALID_CLIENT_ID,
+      );
     });
 
     it("devuelve detalle, segmento e historial cuando el usuario tiene acceso (módulo clientes o config)", async () => {
@@ -443,14 +451,25 @@ describe("clients.actions (VIT-106)", () => {
       const segment = { key: "vip", label: "VIP", color: "#F2A93B" };
       const orders = [{ id: "ot-1", codigo: "OT-001" }];
       const quotes = [{ id: "cot-1", codigo: "COT-001" }];
+      const auditEvents = [
+        {
+          id: "1",
+          actorNombre: "Wilmer",
+          accion: "Creado",
+          resumen: "Cliente creado",
+          camposModificados: [],
+          creadoEnFormatted: "10/12/2026, 07:00 a. m.",
+        },
+      ];
       mockGetClientDetail.mockResolvedValueOnce(detail);
       mockGetClientEffectiveSegment.mockResolvedValueOnce(segment);
       mockGetClientHistoryById.mockResolvedValueOnce({ orders, quotes });
+      mockGetClientAuditHistoryById.mockResolvedValueOnce(auditEvents);
 
       const res = await getClientFichaDataAction(VALID_CLIENT_ID);
       expect(res).toEqual({
         ok: true,
-        data: { clientDetail: detail, segment, orders, quotes },
+        data: { clientDetail: detail, segment, orders, quotes, auditEvents },
       });
     });
   });

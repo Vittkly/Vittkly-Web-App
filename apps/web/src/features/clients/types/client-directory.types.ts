@@ -114,9 +114,19 @@ export interface ClientDirectoryBundle {
   loadError?: string | null;
 }
 
+export interface ClientAuditEventItem {
+  id: string;
+  actorNombre: string;
+  accion: string;
+  resumen: string;
+  camposModificados: string[];
+  creadoEnFormatted: string;
+}
+
 export interface ClientFichaData {
   clientDetail: ClientDetail;
   segment: ResolvedClientSegment | null;
   orders?: ClientHistoryOrderItem[];
   quotes?: ClientHistoryQuoteItem[];
+  auditEvents?: ClientAuditEventItem[];
 }

@@ -11,6 +11,7 @@ import {
 } from "@vittkly/shared";
 import { createClient as createServerClient } from "@/lib/supabase/server";
 import type {
+  ClientAuditEventItem,
   ClientCommercialMetrics,
   ClientDirectoryBundle,
 } from "../types/client-directory.types";
@@ -185,6 +186,82 @@ export async function getClientHistoryById(
       }));
 
   return { orders, quotes };
+}
+
+function formatAuditTimestampEsPe(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleString("es-PE", {
+    timeZone: "America/Lima",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  });
+}
+
+function translateAuditAction(rawAction: string): string {
+  const normalized = rawAction.trim().toLowerCase();
+  if (normalized === "crear" || normalized === "insert") return "Creado";
+  if (normalized === "editar" || normalized === "update") return "Editado";
+  if (normalized === "borrar" || normalized === "delete") return "Eliminado";
+  return rawAction.trim() || "Actualizado";
+}
+
+/**
+ * Obtiene el historial de auditoría de un cliente desde `auditoria`.
+ * Si falla la consulta o RLS restringe el acceso, degrada de forma segura a `[]`.
+ */
+export async function getClientAuditHistoryById(
+  empresaId: string,
+  clienteId: string,
+): Promise<ClientAuditEventItem[]> {
+  try {
+    const supabase = await createServerClient();
+    const { data, error } = await supabase
+      .from("auditoria")
+      .select(
+        "id, accion, actor_nombre, actor_correo, detalle, campos_modificados, creado_en",
+      )
+      .eq("empresa_id", empresaId)
+      .eq("registro_id", clienteId)
+      .eq("tabla", "clientes")
+      .order("creado_en", { ascending: false })
+      .limit(50);
+
+    if (error || !data) {
+      return [];
+    }
+
+    return data.map((row) => {
+      const actionLabel = translateAuditAction(row.accion);
+      const campos = Array.isArray(row.campos_modificados)
+        ? row.campos_modificados.filter(
+            (c): c is string => typeof c === "string" && c.trim().length > 0,
+          )
+        : [];
+      const detalle = row.detalle?.trim() || "";
+      const resumen =
+        detalle ||
+        (campos.length > 0
+          ? `${actionLabel} (${campos.join(", ")})`
+          : actionLabel);
+
+      return {
+        id: String(row.id),
+        actorNombre:
+          row.actor_nombre?.trim() || row.actor_correo?.trim() || "Usuario",
+        accion: actionLabel,
+        resumen,
+        camposModificados: campos,
+        creadoEnFormatted: formatAuditTimestampEsPe(row.creado_en),
+      };
+    });
+  } catch {
+    return [];
+  }
 }
 
 /**

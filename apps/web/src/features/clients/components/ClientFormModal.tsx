@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useCallback, useId, useRef, useState } from "react";
+import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Save, ChevronDown } from "lucide-react";
+import { ChevronDown, Save, X } from "lucide-react";
 import {
   buildClientDisplayName,
   CLIENT_SEGMENT_KEYS,
@@ -31,6 +31,7 @@ import type {
   ClientHistoryOrderItem,
   ClientHistoryQuoteItem,
 } from "../services/clients-profile.repository";
+import type { ClientAuditEventItem } from "../types/client-directory.types";
 import type {
   ClientDetail,
   ClientDuplicateMatch,
@@ -64,6 +65,7 @@ export interface ClientFormModalProps {
   initialSegment?: ResolvedClientSegment | null;
   orders?: ClientHistoryOrderItem[];
   quotes?: ClientHistoryQuoteItem[];
+  auditEvents?: ClientAuditEventItem[];
   readOnly?: boolean;
   onSaved?: (result: ClientSaveResult) => void;
 }
@@ -170,6 +172,7 @@ function ClientFormModalInner({
   initialSegment,
   orders = [],
   quotes = [],
+  auditEvents = [],
   readOnly = false,
   onSaved,
 }: ClientFormModalProps) {
@@ -177,6 +180,8 @@ function ClientFormModalInner({
   const formId = useId();
   const titleId = useId();
   const segmentSelectId = useId();
+  const auditModalTitleId = useId();
+  const [isAuditHistoryOpen, setIsAuditHistoryOpen] = useState(false);
   const isEditing = Boolean(client?.id);
   const initialSegmentValue = initialSegment?.isManual
     ? initialSegment.key
@@ -212,6 +217,21 @@ function ClientFormModalInner({
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isNetworkError, setIsNetworkError] = useState<boolean>(false);
   const [isSaving, setIsSaving] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!isAuditHistoryOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        setIsAuditHistoryOpen(false);
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown, true);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown, true);
+    };
+  }, [isAuditHistoryOpen]);
 
   const fieldRefs = useRef<Record<string, HTMLElement | null>>({});
 
@@ -511,213 +531,342 @@ function ClientFormModalInner({
           }
         : null;
 
+  const resolvedAuditEvents: ClientAuditEventItem[] =
+    auditEvents.length > 0
+      ? auditEvents
+      : auditInfo?.creadoPorNombre
+        ? [
+            ...(auditInfo.fueEditado
+              ? [
+                  {
+                    id: "fallback-edited",
+                    actorNombre:
+                      auditInfo.actualizadoPorNombre ||
+                      auditInfo.creadoPorNombre,
+                    accion: "Editado",
+                    resumen: "Última actualización registrada",
+                    camposModificados: [],
+                    creadoEnFormatted: auditInfo.actualizadoEnFormatted,
+                  },
+                ]
+              : []),
+            {
+              id: "fallback-created",
+              actorNombre: auditInfo.creadoPorNombre,
+              accion: "Creado",
+              resumen: "Cliente creado",
+              camposModificados: [],
+              creadoEnFormatted: auditInfo.creadoEnFormatted,
+            },
+          ]
+        : [];
+
   return (
-    <ResponsiveModal
-      isOpen={isOpen}
-      onClose={onClose}
-      title={modalTitle}
-      subtitle={modalSubtitle}
-      titleId={titleId}
-      maxWidthClassName="min-[900px]:max-w-4xl"
-      disableClose={isSaving}
-      footer={
-        <div className="flex flex-col gap-3">
-          {submitError && (
+    <>
+      <ResponsiveModal
+        isOpen={isOpen}
+        onClose={onClose}
+        title={modalTitle}
+        subtitle={modalSubtitle}
+        titleId={titleId}
+        maxWidthClassName="min-[900px]:max-w-4xl"
+        disableClose={isSaving || isAuditHistoryOpen}
+        footer={
+          <div className="flex flex-col gap-3">
+            {submitError && (
+              <FeedbackBanner
+                variant="danger"
+                message={submitError}
+                action={
+                  isNetworkError ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="min-h-11"
+                      disabled={isSaving}
+                      onClick={() => void performSave()}
+                    >
+                      Reintentar
+                    </Button>
+                  ) : undefined
+                }
+              />
+            )}
+
+            {!readOnly && (
+              <Button
+                type="submit"
+                form={formId}
+                variant="primary"
+                className="min-h-11 w-full min-[900px]:w-auto min-[900px]:self-start"
+                loading={isSaving}
+                loadingText="Guardando…"
+              >
+                <Save className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{isEditing ? "Guardar cambios" : "Guardar cliente"}</span>
+              </Button>
+            )}
+          </div>
+        }
+      >
+        <form
+          id={formId}
+          noValidate
+          onSubmit={handleSubmit}
+          className="flex flex-col gap-6"
+        >
+          {recoveredDraft && (
             <FeedbackBanner
-              variant="danger"
-              message={submitError}
+              variant="info"
+              message="Recuperamos un borrador sin guardar."
               action={
-                isNetworkError ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="min-h-11"
-                    disabled={isSaving}
-                    onClick={() => void performSave()}
-                  >
-                    Reintentar
-                  </Button>
-                ) : undefined
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="min-h-11"
+                  disabled={isSaving}
+                  onClick={handleDiscardDraft}
+                >
+                  Descartar
+                </Button>
               }
             />
           )}
 
-          {!readOnly && (
-            <Button
-              type="submit"
-              form={formId}
-              variant="primary"
-              className="min-h-11 w-full min-[900px]:w-auto min-[900px]:self-start"
-              loading={isSaving}
-              loadingText="Guardando…"
-            >
-              <Save className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{isEditing ? "Guardar cambios" : "Guardar cliente"}</span>
-            </Button>
+          {isEditing && auditInfo && (
+            <ClientAuditLine
+              {...auditInfo}
+              onOpenAuditHistory={() => setIsAuditHistoryOpen(true)}
+            />
           )}
-        </div>
-      }
-    >
-      <form
-        id={formId}
-        noValidate
-        onSubmit={handleSubmit}
-        className="flex flex-col gap-6"
-      >
-        {recoveredDraft && (
-          <FeedbackBanner
-            variant="info"
-            message="Recuperamos un borrador sin guardar."
-            action={
+
+          <ClientIdentificationSection
+            values={values}
+            config={config}
+            fieldErrors={fieldErrors}
+            duplicateDocument={duplicateDocument}
+            disabled={isSaving || readOnly}
+            onPersonTypeChange={handlePersonTypeChange}
+            onFieldChange={handleFieldChange}
+            onDocumentBlur={() => void handleDocumentBlur()}
+            registerFieldRef={registerFieldRef}
+          />
+
+          {isEditing && segmentThresholds && initialSegment && (
+            <div className="min-w-0">
+              <label htmlFor={segmentSelectId} className={CLIENT_LABEL_CLASS}>
+                Segmento
+              </label>
+              <div className="relative">
+                <select
+                  id={segmentSelectId}
+                  value={selectedSegment}
+                  disabled={isSaving || readOnly}
+                  onChange={(e) => setSelectedSegment(e.target.value)}
+                  className={CLIENT_SELECT_CLASS}
+                >
+                  <option value="auto">Automático (según sus compras)</option>
+                  {CLIENT_SEGMENT_KEYS.map((key) => (
+                    <option key={key} value={key}>
+                      {segmentThresholds[key].nombre}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  aria-hidden="true"
+                  className="text-ink-muted pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2"
+                />
+              </div>
+              <p className="text-ink-muted mt-1 text-xs">
+                Si eliges uno, se queda fijo aunque cambien sus compras.
+                «Automático» lo calcula la plataforma.
+              </p>
+            </div>
+          )}
+
+          <ClientContactsSection
+            telefonos={values.telefonos}
+            correos={values.correos}
+            config={config}
+            fieldErrors={fieldErrors}
+            phoneWarnings={phoneWarnings}
+            disabled={isSaving || readOnly}
+            onTelefonosChange={(next) => handleFieldChange("telefonos", next)}
+            onCorreosChange={(next) => handleFieldChange("correos", next)}
+            onPhoneBlur={() => void handlePhoneBlur()}
+            registerFieldRef={registerFieldRef}
+          />
+
+          <ClientAddressesSection
+            direcciones={values.direcciones}
+            config={config}
+            fieldErrors={fieldErrors}
+            disabled={isSaving || readOnly}
+            onDireccionesChange={(next) =>
+              handleFieldChange("direcciones", next)
+            }
+            registerFieldRef={registerFieldRef}
+          />
+
+          <ClientCustomFieldsSection
+            config={config}
+            customValues={values.campos_personalizados}
+            notas={values.notas}
+            fieldErrors={fieldErrors}
+            disabled={isSaving || readOnly}
+            onCustomFieldChange={handleCustomFieldChange}
+            onNotasChange={(val) => handleFieldChange("notas", val)}
+            registerFieldRef={registerFieldRef}
+          />
+
+          {isEditing && (
+            <section
+              aria-label="Cotizaciones y órdenes"
+              className="border-line mt-4 space-y-3 border-t pt-4"
+            >
+              <h3 className="text-ink text-sm font-bold tabular-nums">
+                Cotizaciones y órdenes ({historyItems.length})
+              </h3>
+
+              {historyItems.length === 0 ? (
+                <p className="border-line bg-surface-sunken text-ink-muted rounded-lg border px-3 py-3 text-xs">
+                  Todavía no hay cotizaciones ni órdenes registradas.
+                </p>
+              ) : (
+                <ul className="space-y-2">
+                  {historyItems.map((item) => (
+                    <li
+                      key={item.id}
+                      className="bg-surface-sunken border-line flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2.5"
+                    >
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-primary-ink font-mono text-xs font-bold">
+                            {item.codigo}
+                          </span>
+                          <span
+                            className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold capitalize ${getHistoryStatusClass(item.estado)}`}
+                          >
+                            {item.estado.replace(/_/g, " ")}
+                          </span>
+                        </div>
+                        <p className="text-ink-muted truncate text-xs">
+                          <span className="tabular-nums">
+                            {formatShortDateEsPe(item.dateIso)}
+                          </span>
+                          {" · "}
+                          <span className="text-ink font-medium">
+                            {item.titulo}
+                          </span>
+                        </p>
+                      </div>
+                      <span className="text-ink shrink-0 font-mono text-xs font-bold tabular-nums">
+                        {formatHistoryAmount(item.amount, item.moneda)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+        </form>
+      </ResponsiveModal>
+
+      {isAuditHistoryOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={auditModalTitleId}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setIsAuditHistoryOpen(false);
+            }
+          }}
+          className="bg-ink/50 fixed inset-0 z-[60] flex items-center justify-center p-4 backdrop-blur-xs"
+        >
+          <div className="bg-surface-raised border-line shadow-2 flex max-h-[85dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border">
+            <div className="border-line flex items-start justify-between gap-3 border-b px-5 py-4">
+              <div className="min-w-0 flex-1">
+                <h2
+                  id={auditModalTitleId}
+                  className="text-ink font-sans text-base font-extrabold tracking-tight"
+                >
+                  Historial de cambios
+                </h2>
+                <p className="text-ink-muted mt-0.5 truncate text-xs">
+                  {modalTitle}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsAuditHistoryOpen(false)}
+                aria-label="Cerrar historial de cambios"
+                className="text-ink-muted hover:text-ink hover:bg-surface-sunken flex min-h-9 min-w-9 cursor-pointer items-center justify-center rounded-xl transition-colors"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="flex-1 space-y-3 overflow-y-auto px-5 py-4">
+              {auditInfo?.creadoPorNombre ? (
+                <p className="text-ink-muted text-xs">
+                  Creado por{" "}
+                  <strong className="text-ink font-semibold">
+                    {auditInfo.creadoPorNombre}
+                  </strong>{" "}
+                  ·{" "}
+                  <span className="tabular-nums">
+                    {auditInfo.creadoEnFormatted}
+                  </span>
+                </p>
+              ) : (
+                <p className="text-ink-muted text-xs">
+                  Sin registro de quién lo creó (es anterior a esta función).
+                </p>
+              )}
+
+              {resolvedAuditEvents.length === 0 ? (
+                <p className="border-line bg-surface-sunken text-ink-muted rounded-lg border px-3.5 py-3 text-xs">
+                  Todavía no hay cambios registrados en el historial.
+                </p>
+              ) : (
+                <ul className="space-y-2.5">
+                  {resolvedAuditEvents.map((event) => (
+                    <li
+                      key={event.id}
+                      className="bg-surface-sunken border-line space-y-1 rounded-lg border px-3.5 py-2.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="text-ink font-semibold">
+                          {event.actorNombre}
+                        </span>
+                        <span className="text-ink-muted tabular-nums">
+                          {event.creadoEnFormatted}
+                        </span>
+                      </div>
+                      <p className="text-ink-muted text-xs">{event.resumen}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="border-line flex justify-end border-t px-5 py-3">
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                className="min-h-11"
-                disabled={isSaving}
-                onClick={handleDiscardDraft}
+                className="min-h-10 px-4"
+                onClick={() => setIsAuditHistoryOpen(false)}
               >
-                Descartar
+                Cerrar
               </Button>
-            }
-          />
-        )}
-
-        {isEditing && auditInfo && (
-          <div className="border-line border-b pb-3">
-            <ClientAuditLine {...auditInfo} />
-          </div>
-        )}
-
-        <ClientIdentificationSection
-          values={values}
-          config={config}
-          fieldErrors={fieldErrors}
-          duplicateDocument={duplicateDocument}
-          disabled={isSaving || readOnly}
-          onPersonTypeChange={handlePersonTypeChange}
-          onFieldChange={handleFieldChange}
-          onDocumentBlur={() => void handleDocumentBlur()}
-          registerFieldRef={registerFieldRef}
-        />
-
-        {isEditing && segmentThresholds && initialSegment && (
-          <div className="min-w-0">
-            <label htmlFor={segmentSelectId} className={CLIENT_LABEL_CLASS}>
-              Segmento
-            </label>
-            <div className="relative">
-              <select
-                id={segmentSelectId}
-                value={selectedSegment}
-                disabled={isSaving || readOnly}
-                onChange={(e) => setSelectedSegment(e.target.value)}
-                className={CLIENT_SELECT_CLASS}
-              >
-                <option value="auto">Automático (según sus compras)</option>
-                {CLIENT_SEGMENT_KEYS.map((key) => (
-                  <option key={key} value={key}>
-                    {segmentThresholds[key].nombre}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown
-                aria-hidden="true"
-                className="text-ink-muted pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2"
-              />
             </div>
-            <p className="text-ink-muted mt-1 text-xs">
-              Si eliges uno, se queda fijo aunque cambien sus compras.
-              «Automático» lo calcula la plataforma.
-            </p>
           </div>
-        )}
-
-        <ClientContactsSection
-          telefonos={values.telefonos}
-          correos={values.correos}
-          config={config}
-          fieldErrors={fieldErrors}
-          phoneWarnings={phoneWarnings}
-          disabled={isSaving || readOnly}
-          onTelefonosChange={(next) => handleFieldChange("telefonos", next)}
-          onCorreosChange={(next) => handleFieldChange("correos", next)}
-          onPhoneBlur={() => void handlePhoneBlur()}
-          registerFieldRef={registerFieldRef}
-        />
-
-        <ClientAddressesSection
-          direcciones={values.direcciones}
-          config={config}
-          fieldErrors={fieldErrors}
-          disabled={isSaving || readOnly}
-          onDireccionesChange={(next) => handleFieldChange("direcciones", next)}
-          registerFieldRef={registerFieldRef}
-        />
-
-        <ClientCustomFieldsSection
-          config={config}
-          customValues={values.campos_personalizados}
-          notas={values.notas}
-          fieldErrors={fieldErrors}
-          disabled={isSaving || readOnly}
-          onCustomFieldChange={handleCustomFieldChange}
-          onNotasChange={(val) => handleFieldChange("notas", val)}
-          registerFieldRef={registerFieldRef}
-        />
-
-        {isEditing && (
-          <section
-            aria-label="Cotizaciones y órdenes"
-            className="border-line mt-4 space-y-3 border-t pt-4"
-          >
-            <h3 className="text-ink text-sm font-bold tabular-nums">
-              Cotizaciones y órdenes ({historyItems.length})
-            </h3>
-
-            {historyItems.length === 0 ? (
-              <p className="border-line bg-surface-sunken text-ink-muted rounded-lg border px-3 py-3 text-xs">
-                Todavía no hay cotizaciones ni órdenes registradas.
-              </p>
-            ) : (
-              <ul className="space-y-2">
-                {historyItems.map((item) => (
-                  <li
-                    key={item.id}
-                    className="bg-surface-sunken border-line flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2.5"
-                  >
-                    <div className="min-w-0 flex-1 space-y-0.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-primary-ink font-mono text-xs font-bold">
-                          {item.codigo}
-                        </span>
-                        <span
-                          className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold capitalize ${getHistoryStatusClass(item.estado)}`}
-                        >
-                          {item.estado.replace(/_/g, " ")}
-                        </span>
-                      </div>
-                      <p className="text-ink-muted truncate text-xs">
-                        <span className="tabular-nums">
-                          {formatShortDateEsPe(item.dateIso)}
-                        </span>
-                        {" · "}
-                        <span className="text-ink font-medium">
-                          {item.titulo}
-                        </span>
-                      </p>
-                    </div>
-                    <span className="text-ink shrink-0 font-mono text-xs font-bold tabular-nums">
-                      {formatHistoryAmount(item.amount, item.moneda)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        )}
-      </form>
-    </ResponsiveModal>
+        </div>
+      )}
+    </>
   );
 }

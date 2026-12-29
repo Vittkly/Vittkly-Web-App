@@ -8,6 +8,7 @@ import type {
   ClientHistoryOrderItem,
   ClientHistoryQuoteItem,
 } from "../services/clients-profile.repository";
+import type { ClientAuditEventItem } from "../types/client-directory.types";
 import type { ClientDetail } from "../types/client.types";
 
 function syncClientQueryParam(clientId: string | null) {
@@ -44,6 +45,9 @@ export function useClientsCrud({
   const [editingQuotes, setEditingQuotes] = useState<ClientHistoryQuoteItem[]>(
     [],
   );
+  const [editingAuditEvents, setEditingAuditEvents] = useState<
+    ClientAuditEventItem[]
+  >([]);
   const [isLoadingFicha, setIsLoadingFicha] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const handledNewParamRef = useRef(false);
@@ -57,6 +61,7 @@ export function useClientsCrud({
       setEditingSegment(null);
       setEditingOrders([]);
       setEditingQuotes([]);
+      setEditingAuditEvents([]);
       setIsFormOpen(true);
     }
   }
@@ -80,6 +85,7 @@ export function useClientsCrud({
     setEditingSegment(null);
     setEditingOrders([]);
     setEditingQuotes([]);
+    setEditingAuditEvents([]);
     syncClientQueryParam(null);
     setIsFormOpen(true);
   }, [canEdit]);
@@ -99,6 +105,7 @@ export function useClientsCrud({
       setEditingSegment(res.data.segment);
       setEditingOrders(res.data.orders ?? []);
       setEditingQuotes(res.data.quotes ?? []);
+      setEditingAuditEvents(res.data.auditEvents ?? []);
       setIsFormOpen(true);
       syncClientQueryParam(clientId);
     } catch {
@@ -125,6 +132,7 @@ export function useClientsCrud({
     setEditingSegment(null);
     setEditingOrders([]);
     setEditingQuotes([]);
+    setEditingAuditEvents([]);
     syncClientQueryParam(null);
   }, []);
 
@@ -135,6 +143,7 @@ export function useClientsCrud({
     setEditingSegment(null);
     setEditingOrders([]);
     setEditingQuotes([]);
+    setEditingAuditEvents([]);
     syncClientQueryParam(null);
   }, []);
 
@@ -148,6 +157,7 @@ export function useClientsCrud({
     editingSegment,
     editingOrders,
     editingQuotes,
+    editingAuditEvents,
     isLoadingFicha,
     actionError,
     clearActionError,

@@ -204,6 +204,16 @@ describe("ClientsModulePage", () => {
             moneda: "PEN",
           },
         ],
+        auditEvents: [
+          {
+            id: "aud-1",
+            actorNombre: "Wilmer Abanto",
+            accion: "Editado",
+            resumen: "Editado (telefono, notas)",
+            camposModificados: ["telefono", "notas"],
+            creadoEnFormatted: "20/12/2026, 10:15 a. m.",
+          },
+        ],
       },
     });
   });
@@ -413,6 +423,45 @@ describe("ClientsModulePage", () => {
     expect(within(dialog).getByText("COT-010")).toBeInTheDocument();
     expect(within(dialog).getByText(/450\.00/)).toBeInTheDocument();
     expect(within(dialog).getByText(/320\.00/)).toBeInTheDocument();
+
+    // Abrir modal anidado de Historial de cambios
+    const historyBtn = within(dialog).getByRole("button", {
+      name: /Historial de cambios/i,
+    });
+    fireEvent.click(historyBtn);
+
+    const historyDialog = screen.getByRole("dialog", {
+      name: "Historial de cambios",
+    });
+    expect(
+      within(historyDialog).getByText("Wilmer Abanto"),
+    ).toBeInTheDocument();
+    expect(
+      within(historyDialog).getByText("Editado (telefono, notas)"),
+    ).toBeInTheDocument();
+    expect(
+      within(historyDialog).getByText("20/12/2026, 10:15 a. m."),
+    ).toBeInTheDocument();
+
+    // Escape cierra solo el historial manteniendo abierta la ficha
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(
+      screen.queryByRole("dialog", { name: "Historial de cambios" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    // Reabrir y cerrar con el botón Cerrar manteniendo abierta la ficha
+    fireEvent.click(historyBtn);
+    const reopenedHistory = screen.getByRole("dialog", {
+      name: "Historial de cambios",
+    });
+    fireEvent.click(
+      within(reopenedHistory).getByRole("button", { name: "Cerrar" }),
+    );
+    expect(
+      screen.queryByRole("dialog", { name: "Historial de cambios" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
   it("opens ClientImportModal from the Importar Excel button", () => {

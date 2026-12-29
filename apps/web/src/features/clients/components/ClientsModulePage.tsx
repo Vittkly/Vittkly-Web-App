@@ -330,6 +330,7 @@ export function ClientsModulePage({
         initialSegment={crud.editingSegment}
         orders={crud.editingOrders}
         quotes={crud.editingQuotes}
+        auditEvents={crud.editingAuditEvents}
         readOnly={!bundle.canEdit}
         onSaved={crud.handleSaved}
       />

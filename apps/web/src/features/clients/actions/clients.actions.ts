@@ -9,6 +9,7 @@ import {
   createClientInDb,
   findClientByNormalizedDocument,
   findClientsByPhoneDigits,
+  getClientAuditHistoryById,
   getClientDetail,
   getClientEffectiveSegment,
   getClientHistoryById,
@@ -161,10 +162,11 @@ export async function getClientFichaDataAction(clienteId: string): Promise<
     };
   }
 
-  const [clientDetail, segment, history] = await Promise.all([
+  const [clientDetail, segment, history, auditEvents] = await Promise.all([
     getClientDetail(active.id, clienteId),
     getClientEffectiveSegment(active.id, clienteId),
     getClientHistoryById(active.id, clienteId),
+    getClientAuditHistoryById(active.id, clienteId),
   ]);
 
   if (!clientDetail) {
@@ -178,6 +180,7 @@ export async function getClientFichaDataAction(clienteId: string): Promise<
       segment,
       orders: history.orders,
       quotes: history.quotes,
+      auditEvents,
     },
   };
 }
