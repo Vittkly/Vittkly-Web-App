@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Plus, SearchX, Upload, Users } from "lucide-react";
 import {
@@ -9,10 +9,18 @@ import {
 } from "@vittkly/shared";
 import { Button } from "@/components/ui/Button";
 import { FeedbackBanner } from "@/components/ui/FeedbackBanner";
+import {
+  createClientSavedViewAction,
+  deleteClientSavedViewAction,
+  listClientSavedViewsAction,
+} from "../actions/client-saved-views.actions";
 import { useClientsCrud } from "../hooks/useClientsCrud";
 import { useClientsFiltering } from "../hooks/useClientsFiltering";
 import { useClientsSelection } from "../hooks/useClientsSelection";
-import type { ClientDirectoryBundle } from "../types/client-directory.types";
+import type {
+  ClientDirectoryBundle,
+  ClientSavedView,
+} from "../types/client-directory.types";
 import { downloadClientsCsv } from "../utils/client-format.utils";
 import { buildClientsKpiSummary } from "../utils/client-kpi.calculator";
 import { ClientBulkWhatsAppModal } from "./ClientBulkWhatsAppModal";
@@ -49,6 +57,27 @@ export function ClientsModulePage({
   const router = useRouter();
   const [bulkWhatsAppOpen, setBulkWhatsAppOpen] = useState(false);
   const [importModalOpen, setImportModalOpen] = useState(false);
+  const [savedViews, setSavedViews] = useState<ClientSavedView[]>([]);
+  const [isSavingView, setIsSavingView] = useState(false);
+  const [deletingViewId, setDeletingViewId] = useState<string | null>(null);
+  const [savedViewsError, setSavedViewsError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void listClientSavedViewsAction()
+      .then((result) => {
+        if (!active) return;
+        if (result.ok) {
+          setSavedViews(result.data);
+        }
+      })
+      .catch(() => {
+        // Silencioso al montar si la tabla aún no está disponible
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const referenceDate = useMemo(
     () => new Date(referenceNowIso),
@@ -71,6 +100,57 @@ export function ClientsModulePage({
   );
 
   const filtering = useClientsFiltering(bundle.clients, initialFilters);
+  const { currentViewFilters, applySavedViewFilters } = filtering;
+
+  const handleSaveView = useCallback(
+    async (nombre: string): Promise<boolean> => {
+      setIsSavingView(true);
+      setSavedViewsError(null);
+      try {
+        const result = await createClientSavedViewAction({
+          nombre,
+          filtros: currentViewFilters,
+        });
+        if (!result.ok) {
+          setSavedViewsError(result.error);
+          return false;
+        }
+        setSavedViews((prev) => [result.data, ...prev]);
+        return true;
+      } catch {
+        setSavedViewsError("No se pudo guardar la vista. Intenta nuevamente.");
+        return false;
+      } finally {
+        setIsSavingView(false);
+      }
+    },
+    [currentViewFilters],
+  );
+
+  const handleApplyView = useCallback(
+    (view: ClientSavedView) => {
+      setSavedViewsError(null);
+      applySavedViewFilters(view.filtros);
+    },
+    [applySavedViewFilters],
+  );
+
+  const handleDeleteView = useCallback(async (viewId: string) => {
+    setDeletingViewId(viewId);
+    setSavedViewsError(null);
+    try {
+      const result = await deleteClientSavedViewAction(viewId);
+      if (!result.ok) {
+        setSavedViewsError(result.error);
+        return;
+      }
+      setSavedViews((prev) => prev.filter((view) => view.id !== viewId));
+    } catch {
+      setSavedViewsError("No se pudo eliminar la vista. Intenta nuevamente.");
+    } finally {
+      setDeletingViewId(null);
+    }
+  }, []);
 
   const filterResetKey = JSON.stringify({
     s: filtering.searchInput,
@@ -196,8 +276,14 @@ export function ClientsModulePage({
           hasAdvancedFilters={filtering.hasAdvancedFilters}
           availableOrigins={filtering.availableOrigins}
           availableDistricts={filtering.availableDistricts}
-          quickView={filtering.quickView}
-          onQuickViewChange={filtering.setQuickView}
+          savedViews={savedViews}
+          isSavingView={isSavingView}
+          deletingViewId={deletingViewId}
+          savedViewsError={savedViewsError}
+          onClearSavedViewsError={() => setSavedViewsError(null)}
+          onSaveView={handleSaveView}
+          onApplyView={handleApplyView}
+          onDeleteView={handleDeleteView}
           onExportCsv={() => downloadClientsCsv(filtering.filteredClients)}
           resultsCount={filtering.filteredClients.length}
         />

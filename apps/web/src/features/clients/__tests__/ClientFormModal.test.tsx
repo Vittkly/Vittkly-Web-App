@@ -181,7 +181,61 @@ describe("ClientFormModal", () => {
     expect(window.sessionStorage.getItem(draftKey)).toContain("Elena");
   });
 
-  it("parses pasted Google Maps coordinates inside address widget", () => {
+  it("parses pasted Google Maps link without rendering Latitud/Longitud inputs and clears on Quitar", () => {
+    render(
+      <ClientFormModal
+        isOpen
+        onClose={vi.fn()}
+        empresaId="emp-1"
+        config={DEFAULT_CLIENT_CONFIG}
+      />,
+    );
+
+    expect(screen.queryByLabelText(/^Latitud/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Longitud/i)).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Busca la dirección en Google Maps, copia el enlace de la barra y pégalo aquí.",
+      ),
+    ).toBeInTheDocument();
+
+    const mapsInput = screen.getByLabelText(/Ubicación en Google Maps/i);
+    fireEvent.paste(mapsInput, {
+      clipboardData: {
+        getData: () =>
+          "https://www.google.com/maps/place/Test/@-12.11914,-77.0349,15z",
+      },
+    });
+
+    expect(
+      screen.getByText("Ubicación guardada en el mapa"),
+    ).toBeInTheDocument();
+    const openLink = screen.getByRole("link", { name: /Abrir en Maps/i });
+    expect(openLink).toHaveAttribute(
+      "href",
+      "https://www.google.com/maps/search/?api=1&query=-12.11914%2C-77.0349",
+    );
+    expect(openLink).toHaveAttribute("target", "_blank");
+    expect(openLink).toHaveAttribute("rel", "noopener noreferrer");
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /Quitar ubicación de la dirección 1/i,
+      }),
+    );
+
+    expect(
+      screen.queryByText("Ubicación guardada en el mapa"),
+    ).not.toBeInTheDocument();
+    expect(mapsInput).toHaveValue("");
+    expect(
+      screen.getByText(
+        "Busca la dirección en Google Maps, copia el enlace de la barra y pégalo aquí.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("shows guidance when pasting a short Google Maps link without coordinates", () => {
     render(
       <ClientFormModal
         isOpen
@@ -193,13 +247,11 @@ describe("ClientFormModal", () => {
 
     const mapsInput = screen.getByLabelText(/Ubicación en Google Maps/i);
     fireEvent.change(mapsInput, {
-      target: {
-        value: "https://www.google.com/maps/place/Test/@-12.11914,-77.0349,15z",
-      },
+      target: { value: "https://maps.app.goo.gl/abc123" },
     });
 
-    expect(screen.getByText(/Ubicación exacta guardada/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/^Latitud/i)).toHaveValue("-12.11914");
-    expect(screen.getByLabelText(/^Longitud/i)).toHaveValue("-77.0349");
+    expect(
+      screen.getByText(/Este enlace corto no incluye las coordenadas/i),
+    ).toBeInTheDocument();
   });
 });

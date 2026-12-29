@@ -24,13 +24,14 @@ import {
 } from "../utils/client-format";
 import {
   CLIENT_CONTROL_CLASS,
-  CLIENT_CONTROL_RAISED_CLASS,
   CLIENT_ERROR_TEXT_CLASS,
   CLIENT_LABEL_CLASS,
   CLIENT_LINK_CLASS,
   CLIENT_SECTION_HEADING_CLASS,
   CLIENT_SELECT_CLASS,
 } from "./client-ui-classes";
+
+const SHORT_MAPS_LINK_RE = /(?:maps\.app\.goo\.gl|goo\.gl\/maps)/i;
 
 interface ClientAddressesSectionProps {
   direcciones: ClientAddressInput[];
@@ -121,10 +122,12 @@ export function ClientAddressesSection({
         return copy;
       });
     } else {
+      const errorMessage = SHORT_MAPS_LINK_RE.test(trimmed)
+        ? "Este enlace corto no incluye las coordenadas. Ábrelo en el navegador, copia el enlace completo de la barra de direcciones (o «lat, lng») y pégalo aquí."
+        : "No se encontraron coordenadas válidas. Pega el enlace completo de Google Maps o «lat, lng».";
       setMapsErrors((prev) => ({
         ...prev,
-        [clientKey]:
-          "No se encontraron coordenadas válidas. Pega un enlace de Google Maps o «lat, lng».",
+        [clientKey]: errorMessage,
       }));
     }
   };
@@ -223,14 +226,13 @@ export function ClientAddressesSection({
           const mapsId = `${baseId}-dir-maps-${addr.clientKey}`;
           const mapsHintId = `${mapsId}-hint`;
           const mapsErrorId = `${mapsId}-error`;
-          const latId = `${baseId}-dir-lat-${addr.clientKey}`;
-          const lngId = `${baseId}-dir-lng-${addr.clientKey}`;
 
           const dirError = fieldErrors[`direcciones.${idx}.direccion`];
           const distError = fieldErrors[`direcciones.${idx}.distrito`];
-          const latError = fieldErrors[`direcciones.${idx}.latitud`];
-          const lngError = fieldErrors[`direcciones.${idx}.longitud`];
-          const mapsError = mapsErrors[addr.clientKey];
+          const coordsError =
+            fieldErrors[`direcciones.${idx}.latitud`] ||
+            fieldErrors[`direcciones.${idx}.longitud`];
+          const mapsError = mapsErrors[addr.clientKey] || coordsError;
 
           const tipoOptions = getActiveCatalogOptionsWithCurrent(
             config.tipos_direccion,
@@ -468,7 +470,7 @@ export function ClientAddressesSection({
               </div>
 
               {/* Widget Ubicación en Google Maps */}
-              <div className="border-line bg-surface-sunken flex flex-col gap-3 rounded-lg border p-3">
+              <div className="border-line bg-surface-raised flex flex-col gap-2.5 rounded-[10px] border p-3">
                 <label
                   htmlFor={mapsId}
                   className="text-ink flex flex-wrap items-center gap-1.5 text-xs font-bold"
@@ -486,27 +488,34 @@ export function ClientAddressesSection({
                   </small>
                 </label>
 
-                <div className="flex flex-col gap-2 min-[900px]:flex-row">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                   <input
                     id={mapsId}
                     type="text"
-                    placeholder="Pega el enlace de Maps o «lat, lng»"
+                    placeholder="Pega el enlace de Google Maps aquí"
                     value={mapsInputs[addr.clientKey] ?? ""}
                     disabled={disabled}
                     aria-invalid={mapsError ? "true" : undefined}
                     aria-describedby={mapsDescribedBy || undefined}
+                    onPaste={(e) => {
+                      const pasted = e.clipboardData?.getData("text") ?? "";
+                      if (pasted.trim()) {
+                        e.preventDefault();
+                        handleMapsPasteOrChange(addr.clientKey, pasted);
+                      }
+                    }}
                     onChange={(e) =>
                       handleMapsPasteOrChange(addr.clientKey, e.target.value)
                     }
-                    className={`${CLIENT_CONTROL_RAISED_CLASS} flex-1`}
+                    className="border-line bg-surface-raised text-ink placeholder:text-ink-muted focus:border-primary focus:ring-primary/20 focus-visible:outline-focus aria-[invalid=true]:border-danger aria-[invalid=true]:focus:border-danger aria-[invalid=true]:focus:ring-danger/25 min-h-11 w-full min-w-0 flex-1 rounded-[10px] border px-3 text-base transition-colors focus:ring-2 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-10 sm:text-sm"
                   />
 
-                  <div className="flex flex-col gap-2 min-[480px]:flex-row">
+                  <div className="flex flex-col gap-2 min-[480px]:flex-row sm:shrink-0">
                     <a
                       href={mapsSearchUrl ?? "https://www.google.com/maps"}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="border-line bg-surface-raised text-ink hover:border-vitta hover:text-primary-ink rounded-pill focus-visible:outline-focus inline-flex min-h-11 items-center justify-center gap-1.5 border px-4 text-xs font-bold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
+                      className="border-line bg-surface-raised text-ink hover:bg-surface-sunken hover:border-primary/40 focus-visible:outline-focus inline-flex min-h-11 items-center justify-center gap-1.5 rounded-[10px] border px-3 text-xs font-bold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 sm:min-h-10"
                     >
                       <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
                       <span>Buscar en Maps</span>
@@ -520,10 +529,10 @@ export function ClientAddressesSection({
                       type="button"
                       variant="outline"
                       size="sm"
-                      className="min-h-11"
+                      className="border-line bg-surface-raised hover:bg-surface-sunken hover:border-primary/40 min-h-11 rounded-[10px] px-3 text-xs font-bold shadow-none sm:min-h-10"
                       disabled={disabled || geoLoadingKey === addr.clientKey}
                       loading={geoLoadingKey === addr.clientKey}
-                      loadingText="Obteniendo ubicación…"
+                      loadingText="Cargando..."
                       onClick={() => handleUseMyLocation(addr.clientKey)}
                     >
                       <LocateFixed
@@ -549,141 +558,63 @@ export function ClientAddressesSection({
                   </p>
                 )}
 
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="min-w-0">
-                    <label htmlFor={latId} className={CLIENT_LABEL_CLASS}>
-                      Latitud
-                      <span className="sr-only"> de la dirección {rowNum}</span>
-                    </label>
-                    <input
-                      ref={(el) =>
-                        registerFieldRef?.(`direcciones.${idx}.latitud`, el)
-                      }
-                      id={latId}
-                      type="text"
-                      inputMode="decimal"
-                      placeholder="-12.046374"
-                      value={addr.latitud}
-                      disabled={disabled}
-                      aria-invalid={latError ? "true" : undefined}
-                      aria-describedby={latError ? `${latId}-error` : undefined}
-                      onChange={(e) =>
-                        handleUpdate(addr.clientKey, {
-                          latitud: e.target.value,
-                        })
-                      }
-                      className={`${CLIENT_CONTROL_RAISED_CLASS} font-mono tabular-nums`}
-                    />
-                    {latError && (
-                      <p
-                        id={`${latId}-error`}
-                        role="alert"
-                        className={CLIENT_ERROR_TEXT_CLASS}
-                      >
-                        <AlertCircle
-                          className="mt-0.5 h-3.5 w-3.5 shrink-0"
-                          aria-hidden="true"
-                        />
-                        <span>{latError}</span>
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="min-w-0">
-                    <label htmlFor={lngId} className={CLIENT_LABEL_CLASS}>
-                      Longitud
-                      <span className="sr-only"> de la dirección {rowNum}</span>
-                    </label>
-                    <input
-                      ref={(el) =>
-                        registerFieldRef?.(`direcciones.${idx}.longitud`, el)
-                      }
-                      id={lngId}
-                      type="text"
-                      inputMode="decimal"
-                      placeholder="-77.042793"
-                      value={addr.longitud}
-                      disabled={disabled}
-                      aria-invalid={lngError ? "true" : undefined}
-                      aria-describedby={lngError ? `${lngId}-error` : undefined}
-                      onChange={(e) =>
-                        handleUpdate(addr.clientKey, {
-                          longitud: e.target.value,
-                        })
-                      }
-                      className={`${CLIENT_CONTROL_RAISED_CLASS} font-mono tabular-nums`}
-                    />
-                    {lngError && (
-                      <p
-                        id={`${lngId}-error`}
-                        role="alert"
-                        className={CLIENT_ERROR_TEXT_CLASS}
-                      >
-                        <AlertCircle
-                          className="mt-0.5 h-3.5 w-3.5 shrink-0"
-                          aria-hidden="true"
-                        />
-                        <span>{lngError}</span>
-                      </p>
-                    )}
-                  </div>
-                </div>
-
                 {hasValidCoords ? (
-                  <p className="text-ink flex flex-wrap items-center gap-1.5 text-xs">
-                    <CheckCircle2
-                      className="text-primary-ink h-4 w-4 shrink-0"
-                      aria-hidden="true"
-                    />
-                    <span>
-                      Ubicación exacta guardada (
-                      <span className="font-mono tabular-nums">
-                        {parsedLat}, {parsedLng}
-                      </span>
-                      )
+                  <div className="border-line bg-surface-sunken flex flex-wrap items-center justify-between gap-2 rounded-[10px] border px-3 py-2 text-xs">
+                    <span className="text-ink flex items-center gap-1.5 font-medium">
+                      <CheckCircle2
+                        className="text-primary-ink h-4 w-4 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span>Ubicación guardada en el mapa</span>
                     </span>
-                    <span aria-hidden="true">·</span>
-                    <a
-                      href={
-                        buildGoogleMapsUrl({
-                          latitud: parsedLat,
-                          longitud: parsedLng,
-                        }) ?? "#"
-                      }
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={`${CLIENT_LINK_CLASS} inline-flex min-h-11 items-center`}
-                    >
-                      Ver en Maps
-                      <span className="sr-only">
-                        {" "}
-                        (se abre en una pestaña nueva)
-                      </span>
-                    </a>
-                    <span aria-hidden="true">·</span>
-                    <button
-                      type="button"
-                      disabled={disabled}
-                      aria-label={`Quitar ubicación de la dirección ${rowNum}`}
-                      onClick={() => {
-                        handleUpdate(addr.clientKey, {
-                          latitud: "",
-                          longitud: "",
-                        });
-                        setMapsInputs((prev) => ({
-                          ...prev,
-                          [addr.clientKey]: "",
-                        }));
-                      }}
-                      className="text-danger-ink focus-visible:outline-focus inline-flex min-h-11 cursor-pointer items-center font-bold underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"
-                    >
-                      Quitar
-                    </button>
-                  </p>
+
+                    <div className="flex flex-wrap items-center gap-3">
+                      <a
+                        href={
+                          buildGoogleMapsUrl({
+                            latitud: parsedLat,
+                            longitud: parsedLng,
+                          }) ?? "#"
+                        }
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={`${CLIENT_LINK_CLASS} inline-flex min-h-11 items-center sm:min-h-9`}
+                      >
+                        Abrir en Maps
+                        <span className="sr-only">
+                          {" "}
+                          (se abre en una pestaña nueva)
+                        </span>
+                      </a>
+                      <button
+                        type="button"
+                        disabled={disabled}
+                        aria-label={`Quitar ubicación de la dirección ${rowNum}`}
+                        onClick={() => {
+                          handleUpdate(addr.clientKey, {
+                            latitud: "",
+                            longitud: "",
+                          });
+                          setMapsInputs((prev) => ({
+                            ...prev,
+                            [addr.clientKey]: "",
+                          }));
+                          setMapsErrors((prev) => {
+                            const copy = { ...prev };
+                            delete copy[addr.clientKey];
+                            return copy;
+                          });
+                        }}
+                        className="text-danger-ink focus-visible:outline-focus inline-flex min-h-11 cursor-pointer items-center font-bold underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50 sm:min-h-9"
+                      >
+                        Quitar
+                      </button>
+                    </div>
+                  </div>
                 ) : (
                   <p id={mapsHintId} className="text-ink-muted text-xs">
-                    Busca la dirección en Google Maps, haz clic derecho sobre el
-                    punto, copia las coordenadas (o el enlace) y pégalas aquí.
+                    Busca la dirección en Google Maps, copia el enlace de la
+                    barra y pégalo aquí.
                   </p>
                 )}
               </div>

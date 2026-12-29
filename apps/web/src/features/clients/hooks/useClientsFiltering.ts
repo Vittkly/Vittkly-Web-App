@@ -15,6 +15,7 @@ import type {
   ClientDirectoryRow,
   ClientMissingDataFilterOption,
   ClientQuickViewPreset,
+  ClientSavedViewFilters,
   ClientSegmentChipFilter,
   ClientSortField,
   ClientSortState,
@@ -217,6 +218,43 @@ export function useClientsFiltering(
     if (parsed) setSortState(parsed);
   }, []);
 
+  const sortPresetValue = serializeSortState(sortState);
+
+  const currentViewFilters = useMemo<ClientSavedViewFilters>(
+    () => ({
+      search: searchInput.trim(),
+      segmentTab: chipFilter,
+      sortPreset: sortPresetValue,
+      advancedFilters: {
+        originCode: advancedFilters.originCode,
+        phoneFilter: advancedFilters.phoneFilter,
+        serviceFilter: advancedFilters.serviceFilter,
+        personTypeFilter: advancedFilters.personTypeFilter ?? "all",
+        districtFilter: advancedFilters.districtFilter ?? "all",
+        missingDataFilter: advancedFilters.missingDataFilter ?? "all",
+      },
+    }),
+    [searchInput, chipFilter, sortPresetValue, advancedFilters],
+  );
+
+  const applySavedViewFilters = useCallback(
+    (filters: ClientSavedViewFilters) => {
+      const nextSearch = filters.search ?? "";
+      setSearchInput(nextSearch);
+      setDebouncedSearch(nextSearch);
+      setChipFilter(filters.segmentTab ?? "all");
+      setAdvancedFilters({
+        ...DEFAULT_CLIENT_ADVANCED_FILTERS,
+        ...filters.advancedFilters,
+      });
+      setQuickView("all");
+      setOnlyDuplicates(false);
+      const parsedSort = parseSortState(filters.sortPreset);
+      setSortState(parsedSort ?? DEFAULT_CLIENT_SORT);
+    },
+    [],
+  );
+
   const resetAllFilters = useCallback(() => {
     setSearchInput("");
     setDebouncedSearch("");
@@ -238,9 +276,11 @@ export function useClientsFiltering(
     onlyDuplicates,
     setOnlyDuplicates,
     sortState,
-    sortPresetValue: serializeSortState(sortState),
+    sortPresetValue,
     handleSortByColumn,
     handleSortPresetChange,
+    currentViewFilters,
+    applySavedViewFilters,
     duplicateIds,
     duplicatesCount: duplicateIds.size,
     quickChipCounts,

@@ -4,16 +4,43 @@ import { fireEvent, render, screen } from "@testing-library/react";
 
 const mockSetTheme = vi.fn();
 const mockPush = vi.fn();
+const mockRefresh = vi.fn();
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
     push: mockPush,
     replace: vi.fn(),
+    refresh: mockRefresh,
   }),
 }));
 
 vi.mock("@/features/auth/actions/auth.actions", () => ({
   logoutAction: vi.fn(),
+}));
+
+vi.mock("@/features/clients/actions/client-avisos.actions", () => ({
+  loadCrmAvisoQuickFixAction: vi.fn(async () => ({
+    ok: true,
+    data: {
+      kind: "crm_missing_phone",
+      title: "1 cliente activo sin celular válido",
+      subtitle: "Completa el celular para contactar por WhatsApp.",
+      canEdit: true,
+      options: [],
+      clients: [
+        {
+          id: "11111111-1111-4111-8111-111111111111",
+          nombreCompleto: "Ana López",
+          telefono: null,
+          origen: null,
+          currentValue: null,
+        },
+      ],
+    },
+  })),
+  quickFixClientPhoneAction: vi.fn(),
+  quickFixClientOriginAction: vi.fn(),
+  quickFixObsoleteCatalogValueAction: vi.fn(),
 }));
 
 vi.mock("next-themes", () => ({
@@ -370,5 +397,41 @@ describe("DashboardHeader", () => {
     expect(
       screen.getByRole("dialog", { name: /Atajos de teclado/i }),
     ).toBeInTheDocument();
+  });
+
+  it("abre ClientAvisoQuickFixModal al hacer clic en un aviso con actionKind", async () => {
+    render(
+      <DashboardHeader
+        user={{ id: "usr-1", nombre: "Prueba", correo: "p@v.com" }}
+        activeOrganizationId="emp-1"
+        avisos={[
+          {
+            id: "crm-missing-phone-1",
+            moduleCode: "clientes",
+            moduleLabel: "CRM & CLIENTES",
+            title: "1 cliente activo sin celular válido",
+            description: "Ana López",
+            href: "/dashboard/clientes",
+            severity: "info",
+            count: 1,
+            actionKind: "crm_missing_phone",
+          },
+        ]}
+      />,
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Avisos: 1 por atender/i }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /Ana López/i,
+      }),
+    );
+
+    expect(
+      screen.queryByRole("dialog", { name: "Avisos" }),
+    ).not.toBeInTheDocument();
+    expect(await screen.findByText("Ana López")).toBeInTheDocument();
   });
 });

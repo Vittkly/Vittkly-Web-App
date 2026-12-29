@@ -1,6 +1,21 @@
 import React from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({
+    push: vi.fn(),
+    replace: vi.fn(),
+    refresh: vi.fn(),
+  }),
+}));
+
+vi.mock("@/features/clients/actions/client-avisos.actions", () => ({
+  loadCrmAvisoQuickFixAction: vi.fn(),
+  quickFixClientPhoneAction: vi.fn(),
+  quickFixClientOriginAction: vi.fn(),
+  quickFixObsoleteCatalogValueAction: vi.fn(),
+}));
 
 import { TenantDashboardView } from "../components/TenantDashboardView";
 import { Badge } from "@/components/ui/Badge";

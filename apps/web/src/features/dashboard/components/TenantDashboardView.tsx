@@ -1,9 +1,38 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Check, ChevronRight } from "lucide-react";
 import type { CanonicalModuleCode } from "@vittkly/shared";
 import { VittklyLogo } from "@/components/brand/VittklyLogo";
+import {
+  ClientAvisoQuickFixModal,
+  adjustAvisosForNoPhoneClients,
+  useNoPhoneClientIds,
+} from "@/features/clients/components/ClientAvisoQuickFixModal";
+import type { AvisoItem as RealAvisoItem } from "../services/avisos.service";
+import { useDashboardShell } from "./DashboardShellContext";
+
+const emptySubscribe = () => () => {};
+
+function getDismissedAvisosKey(userId?: string, empresaId?: string): string {
+  return `vittkly_dismissed_avisos_${userId || "anon"}_${empresaId || "default"}`;
+}
+
+function readDismissedAvisoIds(key: string): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed)
+      ? parsed.filter((id): id is string => typeof id === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}
 
 export interface TenantDashboardViewProps {
   companyName: string;
@@ -129,6 +158,62 @@ export function TenantDashboardView({
   allowedModules,
   canAccessConfig = true,
 }: TenantDashboardViewProps) {
+  const router = useRouter();
+  const shell = useDashboardShell();
+  const shellUserId = shell?.user?.id ?? "anon";
+  const shellOrgId = shell?.activeOrganizationId ?? "default";
+  const noPhoneIds = useNoPhoneClientIds(shellOrgId);
+  const shellAvisos = useMemo(
+    () => adjustAvisosForNoPhoneClients(shell?.avisos ?? [], noPhoneIds),
+    [shell?.avisos, noPhoneIds],
+  );
+  const dismissedKey = getDismissedAvisosKey(shellUserId, shellOrgId);
+  const [dismissedState, setDismissedState] = useState<{
+    key: string;
+    ids: string[];
+  }>(() => ({
+    key: dismissedKey,
+    ids: readDismissedAvisoIds(dismissedKey),
+  }));
+  const [activeQuickFixAviso, setActiveQuickFixAviso] =
+    useState<RealAvisoItem | null>(null);
+
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false,
+  );
+
+  const dismissedIds = useMemo(
+    () =>
+      dismissedState.key === dismissedKey
+        ? dismissedState.ids
+        : readDismissedAvisoIds(dismissedKey),
+    [dismissedState, dismissedKey],
+  );
+
+  const effectiveDismissedIds = useMemo(
+    () => (mounted ? dismissedIds : []),
+    [mounted, dismissedIds],
+  );
+
+  const activeRealAvisos = useMemo(
+    () =>
+      shellAvisos.filter((item) => !effectiveDismissedIds.includes(item.id)),
+    [shellAvisos, effectiveDismissedIds],
+  );
+
+  const handleDismissRealAviso = (id: string) => {
+    if (dismissedIds.includes(id)) return;
+    const nextIds = [...dismissedIds, id];
+    setDismissedState({ key: dismissedKey, ids: nextIds });
+    try {
+      window.localStorage.setItem(dismissedKey, JSON.stringify(nextIds));
+    } catch {
+      // Ignorar errores en modo privado restringido
+    }
+  };
+
   const [period, setPeriod] = useState<PeriodKey>("mes");
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
@@ -219,6 +304,94 @@ export function TenantDashboardView({
 
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-5 p-4 transition-colors sm:p-6 lg:p-7">
+      {activeRealAvisos.length > 0 && (
+        <section
+          aria-label="Avisos activos"
+          className="border-line bg-surface-raised flex flex-col gap-3.5 rounded-2xl border p-5 shadow-xs"
+        >
+          <div className="border-line flex flex-col justify-between gap-2 border-b pb-3 sm:flex-row sm:items-center">
+            <div className="flex flex-col gap-0.5">
+              <h2 className="text-ink font-sans text-base font-bold tracking-tight sm:text-lg">
+                Avisos
+              </h2>
+              <p className="text-ink-muted text-xs">
+                {activeRealAvisos.length} por atender · toca un aviso para
+                corregirlo al instante.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 lg:grid-cols-3">
+            {activeRealAvisos.map((aviso) => {
+              const borderClass =
+                aviso.severity === "urgent"
+                  ? "border-l-danger"
+                  : aviso.severity === "warning"
+                    ? "border-l-warning"
+                    : "border-l-primary";
+              const badgeClass =
+                aviso.severity === "urgent"
+                  ? "bg-danger-soft text-danger-ink font-bold"
+                  : aviso.severity === "warning"
+                    ? "bg-warning-soft text-warning-ink font-bold"
+                    : "bg-primary-soft text-primary-ink font-bold";
+
+              const cardContent = (
+                <>
+                  <span
+                    className={`grid h-7 min-w-[28px] flex-none place-items-center rounded-full px-1.5 font-mono text-xs tabular-nums ${badgeClass}`}
+                  >
+                    {aviso.count}
+                  </span>
+                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <em className="text-ink-muted text-[10px] font-extrabold tracking-wider uppercase not-italic">
+                      {aviso.moduleLabel}
+                    </em>
+                    <b className="text-ink text-xs leading-snug font-bold sm:text-sm">
+                      {aviso.title}
+                    </b>
+                    <small className="text-ink-muted text-[11px] leading-snug">
+                      {aviso.description}
+                    </small>
+                  </div>
+                  <ChevronRight className="text-ink-muted h-4 w-4 shrink-0" />
+                </>
+              );
+
+              return (
+                <div key={aviso.id} className="flex items-stretch gap-1.5">
+                  {aviso.actionKind ? (
+                    <button
+                      type="button"
+                      onClick={() => setActiveQuickFixAviso(aviso)}
+                      className={`border-line bg-surface hover:bg-surface-sunken flex min-h-11 min-w-0 flex-1 cursor-pointer items-start gap-3 rounded-xl border border-l-4 p-3 text-left transition-all sm:items-center ${borderClass}`}
+                    >
+                      {cardContent}
+                    </button>
+                  ) : (
+                    <Link
+                      href={aviso.href}
+                      className={`border-line bg-surface hover:bg-surface-sunken flex min-h-11 min-w-0 flex-1 items-start gap-3 rounded-xl border border-l-4 p-3 transition-all sm:items-center ${borderClass}`}
+                    >
+                      {cardContent}
+                    </Link>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleDismissRealAviso(aviso.id)}
+                    className="border-line bg-surface hover:bg-primary-soft hover:text-primary-ink hover:border-primary text-ink-muted flex min-h-11 w-11 flex-none cursor-pointer items-center justify-center rounded-xl border transition-colors"
+                    title="Ocultar aviso"
+                    aria-label={`Ocultar aviso: ${aviso.title}`}
+                  >
+                    <Check className="h-4 w-4" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* ========================================================
           A. SECCIÓN: AVISOS (av-dash del artefacto)
          ======================================================== */}
@@ -1618,6 +1791,13 @@ export function TenantDashboardView({
         <span>Con tecnología de</span>
         <VittklyLogo variant="wordmark" height={18} />
       </div>
+
+      <ClientAvisoQuickFixModal
+        aviso={activeQuickFixAviso}
+        empresaId={shellOrgId}
+        onClose={() => setActiveQuickFixAviso(null)}
+        onUpdated={() => router.refresh()}
+      />
     </div>
   );
 }

@@ -105,6 +105,20 @@ export interface ClientAdvancedFilters {
 
 export type ClientQuickViewPreset = "all" | "with_contact" | "high_value";
 
+export interface ClientSavedViewFilters {
+  search: string;
+  segmentTab: ClientSegmentChipFilter;
+  sortPreset: string;
+  advancedFilters: ClientAdvancedFilters;
+}
+
+export interface ClientSavedView {
+  id: string;
+  nombre: string;
+  filtros: ClientSavedViewFilters;
+  creadoEn: string;
+}
+
 export interface ClientDirectoryBundle {
   clients: ClientDirectoryRow[];
   segmentCounts: ClientSegmentCounts;

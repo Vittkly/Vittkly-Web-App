@@ -22,6 +22,9 @@ const mockRefresh = vi.fn();
 const mockGetClientFichaDataAction = vi.fn();
 const mockSaveClientAction = vi.fn();
 const mockUpdateSegmentAction = vi.fn();
+const mockListClientSavedViewsAction = vi.fn();
+const mockCreateClientSavedViewAction = vi.fn();
+const mockDeleteClientSavedViewAction = vi.fn();
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
@@ -49,6 +52,15 @@ vi.mock("../actions/client-profile.actions", () => ({
 vi.mock("../actions/client-import.actions", () => ({
   previewClientImportAction: vi.fn(),
   confirmClientImportAction: vi.fn(),
+}));
+
+vi.mock("../actions/client-saved-views.actions", () => ({
+  listClientSavedViewsAction: (...args: unknown[]) =>
+    mockListClientSavedViewsAction(...args),
+  createClientSavedViewAction: (...args: unknown[]) =>
+    mockCreateClientSavedViewAction(...args),
+  deleteClientSavedViewAction: (...args: unknown[]) =>
+    mockDeleteClientSavedViewAction(...args),
 }));
 
 const sampleDetail: ClientDetail = {
@@ -167,6 +179,7 @@ describe("ClientsModulePage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.sessionStorage.clear();
+    mockListClientSavedViewsAction.mockResolvedValue({ ok: true, data: [] });
     mockGetClientFichaDataAction.mockResolvedValue({
       ok: true,
       data: {
@@ -701,5 +714,146 @@ describe("ClientsModulePage", () => {
     );
 
     expect(within(anaRow).getByText(/Registrado\s+/i)).toBeInTheDocument();
+  });
+
+  it("renders saved views empty state, saves current view, applies it, and deletes it", async () => {
+    const savedView = {
+      id: "33333333-3333-4333-8333-333333333333",
+      nombre: "VIP WhatsApp",
+      filtros: {
+        search: "",
+        segmentTab: "vip" as const,
+        sortPreset: "totalPurchasedAmount:desc",
+        advancedFilters: {
+          originCode: "whatsapp",
+          phoneFilter: "all" as const,
+          serviceFilter: "all" as const,
+          personTypeFilter: "all" as const,
+          districtFilter: "all",
+          missingDataFilter: "all" as const,
+        },
+      },
+      creadoEn: "2026-12-29T10:00:00.000Z",
+    };
+
+    mockCreateClientSavedViewAction.mockResolvedValueOnce({
+      ok: true,
+      data: savedView,
+    });
+    mockDeleteClientSavedViewAction.mockResolvedValueOnce({
+      ok: true,
+      data: { id: savedView.id },
+    });
+
+    render(
+      <ClientsModulePage
+        empresaId="emp-1"
+        bundle={makeBundle()}
+        canAccessConfig
+        referenceNowIso="2026-12-28T12:00:00.000Z"
+      />,
+    );
+
+    // Wait for initial mount fetch
+    await waitFor(() => {
+      expect(mockListClientSavedViewsAction).toHaveBeenCalledTimes(1);
+    });
+
+    // Open Vistas panel
+    const vistasBtn = screen.getByRole("button", { name: /^Vistas/i });
+    fireEvent.click(vistasBtn);
+
+    const viewsPanel = screen.getByRole("region", { name: "Vistas guardadas" });
+    expect(
+      within(viewsPanel).getByText(
+        "Guarda la combinación actual de búsqueda, filtros y orden para volver a ella con un clic.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(viewsPanel).getByText(
+        "Aún no hay vistas guardadas en esta lista.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(viewsPanel).queryByText("Vista completa"),
+    ).not.toBeInTheDocument();
+
+    // Save button is disabled when input is empty
+    const saveBtn = within(viewsPanel).getByRole("button", {
+      name: "Guardar vista actual",
+    });
+    expect(saveBtn).toBeDisabled();
+
+    // Enter name and save
+    const nameInput = within(viewsPanel).getByLabelText("Nombre de la vista");
+    fireEvent.change(nameInput, { target: { value: "VIP WhatsApp" } });
+    expect(saveBtn).toBeEnabled();
+    fireEvent.click(saveBtn);
+
+    await waitFor(() => {
+      expect(mockCreateClientSavedViewAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          nombre: "VIP WhatsApp",
+        }),
+      );
+      expect(within(viewsPanel).getByText("VIP WhatsApp")).toBeInTheDocument();
+    });
+
+    expect(nameInput).toHaveValue("");
+    expect(
+      within(viewsPanel).getByText(
+        "Segmento: VIP · Origen: WhatsApp · Orden: Mayor compra",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Vistas (1)" }),
+    ).toBeInTheDocument();
+
+    // Click saved view to apply filters/segment/sort and close panel
+    fireEvent.click(within(viewsPanel).getByText("VIP WhatsApp"));
+    expect(
+      screen.queryByRole("region", { name: "Vistas guardadas" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("1 cliente(s)")).toBeInTheDocument();
+    expect(screen.getByLabelText("Ordenar clientes")).toHaveValue(
+      "totalPurchasedAmount:desc",
+    );
+
+    // Reopen panel and delete saved view
+    fireEvent.click(screen.getByRole("button", { name: "Vistas (1)" }));
+    const reopenedPanel = screen.getByRole("region", {
+      name: "Vistas guardadas",
+    });
+    fireEvent.click(
+      within(reopenedPanel).getByRole("button", {
+        name: "Eliminar vista VIP WhatsApp",
+      }),
+    );
+
+    await waitFor(() => {
+      expect(mockDeleteClientSavedViewAction).toHaveBeenCalledWith(
+        savedView.id,
+      );
+      expect(
+        within(reopenedPanel).getByText(
+          "Aún no hay vistas guardadas en esta lista.",
+        ),
+      ).toBeInTheDocument();
+    });
+
+    // Opening Filtros closes Vistas panel
+    fireEvent.click(screen.getByRole("button", { name: /^Filtros$/i }));
+    expect(
+      screen.queryByRole("region", { name: "Vistas guardadas" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("region", { name: "Filtros avanzados de clientes" }),
+    ).toBeInTheDocument();
+
+    // Escape closes Filtros panel
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(
+      screen.queryByRole("region", { name: "Filtros avanzados de clientes" }),
+    ).not.toBeInTheDocument();
   });
 });

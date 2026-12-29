@@ -20,6 +20,13 @@ vi.mock("@/features/auth/actions/auth.actions", () => ({
   logoutAction: vi.fn(),
 }));
 
+vi.mock("@/features/clients/actions/client-avisos.actions", () => ({
+  loadCrmAvisoQuickFixAction: vi.fn(),
+  quickFixClientPhoneAction: vi.fn(),
+  quickFixClientOriginAction: vi.fn(),
+  quickFixObsoleteCatalogValueAction: vi.fn(),
+}));
+
 import { ModulePlanLockedView } from "../components/ModulePlanLockedView";
 
 const baseProps = {

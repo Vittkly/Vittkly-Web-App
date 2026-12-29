@@ -572,6 +572,52 @@ export type Database = {
           },
         ];
       };
+      cliente_vistas_guardadas: {
+        Row: {
+          actualizado_en: string;
+          creado_en: string;
+          empresa_id: string;
+          filtros: Json;
+          id: string;
+          nombre: string;
+          usuario_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          actualizado_en?: string;
+          creado_en?: string;
+          empresa_id: string;
+          filtros?: Json;
+          id?: string;
+          nombre: string;
+          usuario_id: string;
+        };
+        Update: {
+          actualizado_en?: string;
+          creado_en?: string;
+          empresa_id?: string;
+          filtros?: Json;
+          id?: string;
+          nombre?: string;
+          usuario_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'cliente_vistas_guardadas_empresa_id_fkey';
+            columns: ['empresa_id'];
+            isOneToOne: false;
+            referencedRelation: 'empresas';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'cliente_vistas_guardadas_usuario_id_fkey';
+            columns: ['usuario_id'];
+            isOneToOne: false;
+            referencedRelation: 'usuarios';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       clientes: {
         Row: {
           activo: boolean;

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useId, useRef, useState } from "react";
+import React, { useEffect, useId, useState } from "react";
 import {
   ChevronDown,
   Download,
@@ -10,17 +10,110 @@ import {
   X,
 } from "lucide-react";
 import {
-  CLIENT_QUICK_VIEW_OPTIONS,
   CLIENT_SORT_PRESET_OPTIONS,
+  DEFAULT_CLIENT_SORT,
 } from "../constants/client-directory.constants";
 import type {
   ClientAdvancedFilters,
   ClientMissingDataFilterOption,
   ClientPersonTypeFilter,
   ClientPhoneFilter,
-  ClientQuickViewPreset,
+  ClientSavedView,
+  ClientSavedViewFilters,
+  ClientSegmentChipFilter,
   ClientServiceFilter,
 } from "../types/client-directory.types";
+
+const MISSING_DATA_LABELS: Record<string, string> = {
+  sin_telefono: "Sin teléfono",
+  sin_documento: "Sin documento",
+  sin_correo: "Sin correo",
+  sin_distrito: "Sin distrito",
+};
+
+const SEGMENT_TAB_LABELS: Record<ClientSegmentChipFilter, string> = {
+  all: "Todos",
+  vip: "VIP",
+  recurrente: "Recurrentes",
+  nuevo: "Nuevos",
+  en_riesgo: "En riesgo",
+  prospecto: "Prospectos",
+  with_services: "Con servicios",
+  direct: "Directo",
+};
+
+const DEFAULT_SORT_PRESET = `${DEFAULT_CLIENT_SORT.field}:${DEFAULT_CLIENT_SORT.direction}`;
+
+function formatSavedViewSummary(
+  filters: ClientSavedViewFilters,
+  availableOrigins: ReadonlyArray<{ code: string; label: string }>,
+): string {
+  const parts: string[] = [];
+
+  const trimmedSearch = filters.search.trim();
+  if (trimmedSearch) {
+    parts.push(`“${trimmedSearch}”`);
+  }
+
+  if (filters.segmentTab && filters.segmentTab !== "all") {
+    parts.push(
+      `Segmento: ${SEGMENT_TAB_LABELS[filters.segmentTab] ?? filters.segmentTab}`,
+    );
+  }
+
+  const adv = filters.advancedFilters;
+  if (adv.districtFilter && adv.districtFilter !== "all") {
+    parts.push(
+      `Distrito: ${
+        adv.districtFilter === "sin_distrito"
+          ? "Sin distrito"
+          : adv.districtFilter
+      }`,
+    );
+  }
+
+  if (adv.originCode && adv.originCode !== "all") {
+    const originLabel =
+      availableOrigins.find((o) => o.code === adv.originCode)?.label ??
+      adv.originCode;
+    parts.push(`Origen: ${originLabel}`);
+  }
+
+  if (adv.personTypeFilter && adv.personTypeFilter !== "all") {
+    parts.push(
+      `Tipo: ${adv.personTypeFilter === "empresa" ? "Empresa" : "Persona natural"}`,
+    );
+  }
+
+  if (adv.phoneFilter && adv.phoneFilter !== "all") {
+    parts.push(
+      `Teléfono: ${adv.phoneFilter === "with_phone" ? "Con teléfono" : "Sin teléfono"}`,
+    );
+  }
+
+  if (adv.serviceFilter && adv.serviceFilter !== "all") {
+    parts.push(
+      `Servicios: ${adv.serviceFilter === "with_services" ? "Con servicios" : "Sin servicios"}`,
+    );
+  }
+
+  if (adv.missingDataFilter && adv.missingDataFilter !== "all") {
+    parts.push(
+      `Faltante: ${MISSING_DATA_LABELS[adv.missingDataFilter] ?? adv.missingDataFilter}`,
+    );
+  }
+
+  if (filters.sortPreset && filters.sortPreset !== DEFAULT_SORT_PRESET) {
+    const sortLabel = CLIENT_SORT_PRESET_OPTIONS.find(
+      (o) => o.value === filters.sortPreset,
+    )?.label;
+    if (sortLabel) {
+      parts.push(`Orden: ${sortLabel}`);
+    }
+  }
+
+  return parts.length > 0 ? parts.join(" · ") : "Sin filtros";
+}
 
 export interface ClientsFilterToolbarProps {
   searchInput: string;
@@ -32,8 +125,14 @@ export interface ClientsFilterToolbarProps {
   hasAdvancedFilters: boolean;
   availableOrigins: ReadonlyArray<{ code: string; label: string }>;
   availableDistricts?: ReadonlyArray<string>;
-  quickView: ClientQuickViewPreset;
-  onQuickViewChange: (next: ClientQuickViewPreset) => void;
+  savedViews: ReadonlyArray<ClientSavedView>;
+  isSavingView: boolean;
+  deletingViewId: string | null;
+  savedViewsError: string | null;
+  onClearSavedViewsError: () => void;
+  onSaveView: (nombre: string) => Promise<boolean>;
+  onApplyView: (view: ClientSavedView) => void;
+  onDeleteView: (viewId: string) => Promise<void>;
   onExportCsv: () => void;
   resultsCount: number;
 }
@@ -48,8 +147,14 @@ export function ClientsFilterToolbar({
   hasAdvancedFilters,
   availableOrigins,
   availableDistricts = [],
-  quickView,
-  onQuickViewChange,
+  savedViews,
+  isSavingView,
+  deletingViewId,
+  savedViewsError,
+  onClearSavedViewsError,
+  onSaveView,
+  onApplyView,
+  onDeleteView,
   onExportCsv,
   resultsCount,
 }: ClientsFilterToolbarProps) {
@@ -63,41 +168,33 @@ export function ClientsFilterToolbar({
   const sortSelectId = `${baseId}-sort-select`;
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [viewsOpen, setViewsOpen] = useState(false);
-  const viewsRef = useRef<HTMLDivElement>(null);
+  const [newViewName, setNewViewName] = useState("");
 
   useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (
-        viewsRef.current &&
-        !viewsRef.current.contains(event.target as Node)
-      ) {
-        setViewsOpen(false);
-      }
-    };
     const handleEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setFiltersOpen(false);
         setViewsOpen(false);
       }
     };
-    document.addEventListener("mousedown", handleClickOutside);
     document.addEventListener("keydown", handleEscape);
     return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
       document.removeEventListener("keydown", handleEscape);
     };
   }, []);
 
+  const handleSaveView = async () => {
+    const trimmed = newViewName.trim();
+    if (!trimmed || isSavingView) return;
+    const saved = await onSaveView(trimmed);
+    if (saved) {
+      setNewViewName("");
+    }
+  };
+
   const currentSortIsPreset = CLIENT_SORT_PRESET_OPTIONS.some(
     (opt) => opt.value === sortPresetValue,
   );
-
-  const missingDataLabels: Record<string, string> = {
-    sin_telefono: "Sin teléfono",
-    sin_documento: "Sin documento",
-    sin_correo: "Sin correo",
-    sin_distrito: "Sin distrito",
-  };
 
   const activePills: Array<{
     key: string;
@@ -199,7 +296,7 @@ export function ClientsFilterToolbar({
     advancedFilters.missingDataFilter !== "all"
   ) {
     const missingLabel =
-      missingDataLabels[advancedFilters.missingDataFilter] ??
+      MISSING_DATA_LABELS[advancedFilters.missingDataFilter] ??
       advancedFilters.missingDataFilter;
     activePills.push({
       key: "missingData",
@@ -303,53 +400,33 @@ export function ClientsFilterToolbar({
             </div>
 
             {/* Botón Vistas (solo ícono en móvil, texto en sm+) */}
-            <div ref={viewsRef} className="relative shrink-0">
-              <button
-                type="button"
-                aria-expanded={viewsOpen}
-                aria-label="Vistas"
-                onClick={() => {
-                  setViewsOpen((prev) => !prev);
-                  setFiltersOpen(false);
-                }}
-                className={`focus-visible:outline-focus inline-flex h-11 min-w-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border px-3 text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 sm:h-10 sm:min-w-0 ${
-                  quickView !== "all"
-                    ? "border-primary bg-primary-soft text-primary-ink"
-                    : "border-line bg-surface-raised text-ink hover:border-primary/40 hover:bg-surface-sunken"
-                }`}
-              >
-                <Star className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span className="hidden sm:inline">Vistas</span>
-              </button>
-
-              {viewsOpen && (
-                <div className="border-line bg-surface-raised shadow-2 absolute top-12 right-0 z-30 w-64 max-w-[calc(100vw-2rem)] rounded-xl border p-1.5 sm:right-auto sm:left-0">
-                  {CLIENT_QUICK_VIEW_OPTIONS.map((opt) => {
-                    const isActive = quickView === opt.value;
-                    return (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        onClick={() => {
-                          onQuickViewChange(opt.value);
-                          setViewsOpen(false);
-                        }}
-                        className={`flex min-h-11 w-full cursor-pointer flex-col items-start rounded-lg px-3 py-2 text-left transition-colors sm:min-h-0 ${
-                          isActive
-                            ? "bg-primary-soft text-primary-ink"
-                            : "text-ink hover:bg-surface-sunken"
-                        }`}
-                      >
-                        <span className="text-xs font-bold">{opt.label}</span>
-                        <span className="text-ink-muted text-xs">
-                          {opt.description}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
+            <button
+              type="button"
+              aria-expanded={viewsOpen}
+              aria-label={
+                savedViews.length > 0
+                  ? `Vistas (${savedViews.length})`
+                  : "Vistas"
+              }
+              onClick={() => {
+                setViewsOpen((prev) => !prev);
+                setFiltersOpen(false);
+                onClearSavedViewsError();
+              }}
+              className={`focus-visible:outline-focus inline-flex h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border px-3 text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 sm:h-10 sm:min-w-0 ${
+                viewsOpen || savedViews.length > 0
+                  ? "border-primary bg-primary-soft text-primary-ink"
+                  : "border-line bg-surface-raised text-ink hover:border-primary/40 hover:bg-surface-sunken"
+              }`}
+            >
+              <Star className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">Vistas</span>
+              {savedViews.length > 0 && (
+                <span className="bg-primary text-on-primary inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[11px] leading-none font-bold tabular-nums">
+                  {savedViews.length}
+                </span>
               )}
-            </div>
+            </button>
 
             {/* Botón Excel (solo ícono en móvil, texto en sm+) */}
             <button
@@ -546,6 +623,93 @@ export function ClientsFilterToolbar({
               Listo
             </button>
           </div>
+        </div>
+      )}
+
+      {/* Panel colapsable full-width de Vistas guardadas (fiel al artefacto) */}
+      {viewsOpen && (
+        <div
+          role="region"
+          aria-label="Vistas guardadas"
+          className="border-line bg-surface-sunken w-full space-y-3 rounded-xl border p-3 sm:p-3.5"
+        >
+          <p className="text-ink-muted text-xs leading-relaxed">
+            Guarda la combinación actual de búsqueda, filtros y orden para
+            volver a ella con un clic.
+          </p>
+
+          {savedViews.length === 0 ? (
+            <p className="text-ink-muted text-xs">
+              Aún no hay vistas guardadas en esta lista.
+            </p>
+          ) : (
+            <div className="flex flex-col gap-2">
+              {savedViews.map((view) => (
+                <div key={view.id} className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onApplyView(view);
+                      setViewsOpen(false);
+                    }}
+                    className="border-line bg-surface-raised hover:border-primary/40 focus-visible:outline-focus min-h-11 min-w-0 flex-1 cursor-pointer rounded-[10px] border px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
+                  >
+                    <div className="text-ink truncate text-sm font-bold">
+                      {view.nombre}
+                    </div>
+                    <div className="text-ink-muted truncate text-xs">
+                      {formatSavedViewSummary(view.filtros, availableOrigins)}
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Eliminar vista ${view.nombre}`}
+                    disabled={deletingViewId === view.id}
+                    onClick={() => void onDeleteView(view.id)}
+                    className="border-line bg-surface-raised text-ink-muted hover:text-danger-ink hover:border-danger/40 focus-visible:outline-focus inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-[10px] border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-10 sm:min-w-10"
+                  >
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <input
+              type="text"
+              maxLength={40}
+              value={newViewName}
+              onChange={(e) => {
+                setNewViewName(e.target.value);
+                if (savedViewsError) onClearSavedViewsError();
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  void handleSaveView();
+                }
+              }}
+              placeholder="Nombre de la vista (ej. Surco sin cobrar)"
+              aria-label="Nombre de la vista"
+              disabled={isSavingView}
+              className="border-line bg-surface-raised text-ink placeholder:text-ink-muted hover:border-primary/40 focus:border-primary focus-visible:outline-focus h-11 w-full min-w-0 flex-1 rounded-[10px] border px-3 text-base transition-colors focus-visible:outline-2 focus-visible:outline-offset-0 disabled:opacity-60 sm:h-10 sm:text-sm"
+            />
+            <button
+              type="button"
+              onClick={() => void handleSaveView()}
+              disabled={!newViewName.trim() || isSavingView}
+              className="bg-primary text-on-primary hover:bg-primary-hover focus-visible:outline-focus inline-flex h-11 shrink-0 cursor-pointer items-center justify-center rounded-[10px] px-4 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:h-10"
+            >
+              {isSavingView ? "Guardando..." : "Guardar vista actual"}
+            </button>
+          </div>
+
+          {savedViewsError && (
+            <p role="alert" className="text-danger-ink text-xs font-medium">
+              {savedViewsError}
+            </p>
+          )}
         </div>
       )}
 

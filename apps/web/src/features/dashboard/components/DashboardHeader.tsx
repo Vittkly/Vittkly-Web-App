@@ -8,6 +8,7 @@ import React, {
   useSyncExternalStore,
 } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Bell,
   Check,
@@ -21,6 +22,11 @@ import {
 } from "lucide-react";
 import type { CanonicalModuleCode } from "@vittkly/shared";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import {
+  ClientAvisoQuickFixModal,
+  adjustAvisosForNoPhoneClients,
+  useNoPhoneClientIds,
+} from "@/features/clients/components/ClientAvisoQuickFixModal";
 import type { UserOrganization } from "@/features/tenants/types/tenants.types";
 import type { AvisoItem } from "../services/avisos.service";
 import type { PlanLockedModule } from "../services/modules.service";
@@ -90,6 +96,7 @@ export function DashboardHeader({
   canAccessConfig: propCanAccessConfig,
   canAccessAcademy: propCanAccessAcademy,
 }: DashboardHeaderProps) {
+  const router = useRouter();
   const shell = useDashboardShell();
 
   const resolvedUser: DashboardShellUser = propUser ??
@@ -101,13 +108,18 @@ export function DashboardHeader({
     };
   const userName = propUserName ?? resolvedUser.nombre ?? "Andree";
   const userRole = propUserRole ?? shell?.userRole ?? "Administrador";
-  const resolvedAvisos = useMemo(
-    () => propAvisos ?? shell?.avisos ?? [],
-    [propAvisos, shell?.avisos],
-  );
   const resolvedOrgs = propOrganizations ?? shell?.organizations ?? [];
   const resolvedOrgId =
     propActiveOrgId ?? shell?.activeOrganizationId ?? "default";
+  const noPhoneIds = useNoPhoneClientIds(resolvedOrgId);
+  const resolvedAvisos = useMemo(
+    () =>
+      adjustAvisosForNoPhoneClients(
+        propAvisos ?? shell?.avisos ?? [],
+        noPhoneIds,
+      ),
+    [propAvisos, shell?.avisos, noPhoneIds],
+  );
   const resolvedOrgName =
     propActiveOrgName ??
     shell?.activeOrganizationName ??
@@ -127,6 +139,8 @@ export function DashboardHeader({
   const [showSearchModal, setShowSearchModal] = useState(false);
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [showShortcutsModal, setShowShortcutsModal] = useState(false);
+  const [activeQuickFixAviso, setActiveQuickFixAviso] =
+    useState<AvisoItem | null>(null);
 
   const dismissedKey = getDismissedAvisosKey(resolvedUser.id, resolvedOrgId);
   const [dismissedState, setDismissedState] = useState<{
@@ -539,26 +553,52 @@ export function DashboardHeader({
                                 key={aviso.id}
                                 className={`border-line bg-surface flex items-stretch gap-2 rounded-xl border border-l-4 ${borderClass} p-2.5 transition-colors`}
                               >
-                                <Link
-                                  href={aviso.href}
-                                  onClick={() => setShowAvisosPop(false)}
-                                  className="hover:bg-surface-sunken/60 flex min-w-0 flex-1 items-center gap-2.5 rounded-lg p-0.5 transition-colors"
-                                >
-                                  <span
-                                    className={`flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full px-1.5 font-mono text-[11px] font-extrabold tabular-nums ${badgeClass}`}
+                                {aviso.actionKind ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setShowAvisosPop(false);
+                                      setActiveQuickFixAviso(aviso);
+                                    }}
+                                    className="hover:bg-surface-sunken/60 flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-lg p-0.5 text-left transition-colors"
                                   >
-                                    {aviso.count}
-                                  </span>
-                                  <span className="min-w-0 flex-1 leading-snug">
-                                    <b className="text-ink block text-xs font-bold">
-                                      {aviso.title}
-                                    </b>
-                                    <span className="text-ink-muted line-clamp-2 block text-[11px]">
-                                      {aviso.description}
+                                    <span
+                                      className={`flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full px-1.5 font-mono text-[11px] font-extrabold tabular-nums ${badgeClass}`}
+                                    >
+                                      {aviso.count}
                                     </span>
-                                  </span>
-                                  <ChevronRight className="text-ink-muted h-3.5 w-3.5 shrink-0" />
-                                </Link>
+                                    <span className="min-w-0 flex-1 leading-snug">
+                                      <b className="text-ink block text-xs font-bold">
+                                        {aviso.title}
+                                      </b>
+                                      <span className="text-ink-muted line-clamp-2 block text-[11px]">
+                                        {aviso.description}
+                                      </span>
+                                    </span>
+                                    <ChevronRight className="text-ink-muted h-3.5 w-3.5 shrink-0" />
+                                  </button>
+                                ) : (
+                                  <Link
+                                    href={aviso.href}
+                                    onClick={() => setShowAvisosPop(false)}
+                                    className="hover:bg-surface-sunken/60 flex min-w-0 flex-1 items-center gap-2.5 rounded-lg p-0.5 transition-colors"
+                                  >
+                                    <span
+                                      className={`flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full px-1.5 font-mono text-[11px] font-extrabold tabular-nums ${badgeClass}`}
+                                    >
+                                      {aviso.count}
+                                    </span>
+                                    <span className="min-w-0 flex-1 leading-snug">
+                                      <b className="text-ink block text-xs font-bold">
+                                        {aviso.title}
+                                      </b>
+                                      <span className="text-ink-muted line-clamp-2 block text-[11px]">
+                                        {aviso.description}
+                                      </span>
+                                    </span>
+                                    <ChevronRight className="text-ink-muted h-3.5 w-3.5 shrink-0" />
+                                  </Link>
+                                )}
                                 <button
                                   type="button"
                                   onClick={() => handleDismissAviso(aviso.id)}
@@ -735,6 +775,13 @@ export function DashboardHeader({
       <KeyboardShortcutsModal
         isOpen={showShortcutsModal}
         onClose={() => setShowShortcutsModal(false)}
+      />
+
+      <ClientAvisoQuickFixModal
+        aviso={activeQuickFixAviso}
+        empresaId={resolvedOrgId}
+        onClose={() => setActiveQuickFixAviso(null)}
+        onUpdated={() => router.refresh()}
       />
     </>
   );
