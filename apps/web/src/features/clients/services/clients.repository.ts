@@ -1001,6 +1001,10 @@ export async function createClientInDb(
     .insert({
       empresa_id: empresaId,
       ...mirror,
+      campos_personalizados: {
+        ...mirror.campos_personalizados,
+        _origen_carga: "individual",
+      },
       creado_por: userId,
       actualizado_por: userId,
     })

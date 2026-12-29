@@ -25,6 +25,7 @@ const mockUpdateSegmentAction = vi.fn();
 const mockListClientSavedViewsAction = vi.fn();
 const mockCreateClientSavedViewAction = vi.fn();
 const mockDeleteClientSavedViewAction = vi.fn();
+const mockMergeDuplicateClientsAction = vi.fn();
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
@@ -61,6 +62,11 @@ vi.mock("../actions/client-saved-views.actions", () => ({
     mockCreateClientSavedViewAction(...args),
   deleteClientSavedViewAction: (...args: unknown[]) =>
     mockDeleteClientSavedViewAction(...args),
+}));
+
+vi.mock("../actions/client-duplicates.actions", () => ({
+  mergeDuplicateClientsAction: (...args: unknown[]) =>
+    mockMergeDuplicateClientsAction(...args),
 }));
 
 const sampleDetail: ClientDetail = {
@@ -477,7 +483,7 @@ describe("ClientsModulePage", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
-  it("opens ClientImportModal from the Importar Excel button", () => {
+  it("opens ClientImportModal from the Importar clientes button", () => {
     render(
       <ClientsModulePage
         empresaId="emp-1"
@@ -487,13 +493,38 @@ describe("ClientsModulePage", () => {
       />,
     );
 
-    const importBtn = screen.getByRole("button", { name: /Importar Excel/i });
+    const importBtn = screen.getByRole("button", {
+      name: /Importar clientes/i,
+    });
     expect(importBtn).toBeEnabled();
     fireEvent.click(importBtn);
 
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(
-      screen.getByText(/Subir archivo|Importar clientes/i),
+      screen.getByRole("heading", { name: /Importar clientes/i }),
+    ).toBeInTheDocument();
+  });
+
+  it("renders Descargar clientes button with accessible label and tooltip", () => {
+    render(
+      <ClientsModulePage
+        empresaId="emp-1"
+        bundle={makeBundle()}
+        canAccessConfig
+        referenceNowIso="2026-12-28T12:00:00.000Z"
+      />,
+    );
+
+    const exportBtn = screen.getByRole("button", {
+      name: "Descargar clientes en Excel",
+    });
+    expect(exportBtn).toBeEnabled();
+    expect(exportBtn).toHaveAttribute(
+      "title",
+      "Descargar clientes en Excel (.xlsx)",
+    );
+    expect(
+      within(exportBtn).getByText("Descargar clientes"),
     ).toBeInTheDocument();
   });
 
@@ -538,7 +569,7 @@ describe("ClientsModulePage", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("shows both Nuevo cliente and Importar Excel buttons in empty state", () => {
+  it("shows both Nuevo cliente and Importar clientes buttons in empty state", () => {
     const emptyBundle: ClientDirectoryBundle = {
       ...makeBundle(),
       clients: [],
@@ -571,7 +602,7 @@ describe("ClientsModulePage", () => {
       screen.getAllByRole("button", { name: /Nuevo cliente/i }).length,
     ).toBeGreaterThanOrEqual(2);
     expect(
-      screen.getAllByRole("button", { name: /Importar Excel/i }).length,
+      screen.getAllByRole("button", { name: /Importar clientes/i }).length,
     ).toBeGreaterThanOrEqual(2);
   });
 
@@ -855,5 +886,183 @@ describe("ClientsModulePage", () => {
     expect(
       screen.queryByRole("region", { name: "Filtros avanzados de clientes" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("uses type=text on search input so browser does not render a second clear button", () => {
+    render(
+      <ClientsModulePage
+        empresaId="emp-1"
+        bundle={makeBundle()}
+        canAccessConfig
+        referenceNowIso="2026-12-28T12:00:00.000Z"
+      />,
+    );
+
+    const searchInput = screen.getByLabelText("Buscar clientes");
+    expect(searchInput).toHaveAttribute("type", "text");
+
+    fireEvent.change(searchInput, { target: { value: "Ana" } });
+    expect(
+      screen.getAllByRole("button", { name: "Limpiar búsqueda" }),
+    ).toHaveLength(1);
+  });
+
+  it("opens Clientes duplicados modal showing empty message when no duplicates exist", () => {
+    render(
+      <ClientsModulePage
+        empresaId="emp-1"
+        bundle={makeBundle()}
+        canAccessConfig
+        referenceNowIso="2026-12-28T12:00:00.000Z"
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Duplicados/i }));
+
+    const dialog = screen.getByRole("dialog", { name: "Clientes duplicados" });
+    expect(
+      within(dialog).getByText("No se encontraron clientes duplicados."),
+    ).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cerrar" }));
+    expect(
+      screen.queryByRole("dialog", { name: "Clientes duplicados" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("groups duplicate clients and merges a single group via mergeDuplicateClientsAction", async () => {
+    mockMergeDuplicateClientsAction.mockResolvedValueOnce({
+      ok: true,
+      mergedCount: 1,
+    });
+
+    const bundle = makeBundle();
+    const anaCopy = normalizeClientRecord({
+      id: "44444444-4444-4444-8444-444444444444",
+      fullName: "Ana Pérez Duplicada",
+      documentType: "DNI",
+      documentNumber: null,
+      phone: "987654321",
+      originCode: "web",
+      originLabel: "Web",
+      district: "Miraflores",
+      segment: bundle.clients[0]!.segment,
+      metrics: {
+        quotesCount: 1,
+        soldQuotesCount: 0,
+        openQuotesCount: 1,
+        openPipelineAmount: 100,
+        totalPurchasedAmount: 0,
+        completedServicesCount: 0,
+        lastServiceDate: null,
+      },
+      createdAt: "2026-12-15T12:00:00.000Z",
+    });
+    bundle.clients.push(anaCopy);
+
+    render(
+      <ClientsModulePage
+        empresaId="emp-1"
+        bundle={bundle}
+        canAccessConfig
+        referenceNowIso="2026-12-28T12:00:00.000Z"
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Duplicados \(2\)/i }));
+
+    const dialog = screen.getByRole("dialog", { name: "Clientes duplicados" });
+    expect(within(dialog).getByText("mismo celular")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText("1 cotización(es) · sin ventas"),
+    ).toBeInTheDocument();
+
+    const radios = within(dialog).getAllByRole("radio");
+    expect(radios).toHaveLength(2);
+    // Default selected is Ana Pérez (more quotes: 3 vs 1)
+    expect(radios[0]).toBeChecked();
+
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Fusionar en el elegido" }),
+    );
+
+    await waitFor(() => {
+      expect(mockMergeDuplicateClientsAction).toHaveBeenCalledWith({
+        keepClientId: "11111111-1111-4111-8111-111111111111",
+        duplicateClientIds: ["44444444-4444-4444-8444-444444444444"],
+      });
+      expect(mockRefresh).toHaveBeenCalled();
+    });
+  });
+
+  it("supports two-click Fusionar todos when multiple duplicate groups exist", async () => {
+    mockMergeDuplicateClientsAction
+      .mockResolvedValueOnce({ ok: true, mergedCount: 1 })
+      .mockResolvedValueOnce({ ok: true, mergedCount: 1 });
+
+    const bundle = makeBundle();
+    // Group 1: same document as Ana
+    const anaDocCopy = normalizeClientRecord({
+      id: "44444444-4444-4444-8444-444444444444",
+      fullName: "Ana P.",
+      documentType: "DNI",
+      documentNumber: "12345678",
+      phone: null,
+      segment: bundle.clients[0]!.segment,
+      metrics: { quotesCount: 0, totalPurchasedAmount: 0 },
+      createdAt: "2026-12-20T12:00:00.000Z",
+    });
+    // Group 2: same normalized name without phone/doc
+    const carlos1 = normalizeClientRecord({
+      id: "55555555-5555-4555-8555-555555555555",
+      fullName: "Carlos Méndez",
+      phone: null,
+      documentNumber: null,
+      segment: bundle.clients[1]!.segment,
+      metrics: { quotesCount: 2, totalPurchasedAmount: 200 },
+      createdAt: "2026-11-01T12:00:00.000Z",
+    });
+    const carlos2 = normalizeClientRecord({
+      id: "66666666-6666-4666-8666-666666666666",
+      fullName: "carlos mendez",
+      phone: null,
+      documentNumber: null,
+      segment: bundle.clients[1]!.segment,
+      metrics: { quotesCount: 0, totalPurchasedAmount: 0 },
+      createdAt: "2026-12-01T12:00:00.000Z",
+    });
+    bundle.clients.push(anaDocCopy, carlos1, carlos2);
+
+    render(
+      <ClientsModulePage
+        empresaId="emp-1"
+        bundle={bundle}
+        canAccessConfig
+        referenceNowIso="2026-12-28T12:00:00.000Z"
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Duplicados \(4\)/i }));
+    const dialog = screen.getByRole("dialog", { name: "Clientes duplicados" });
+
+    expect(within(dialog).getByText("mismo DNI/RUC")).toBeInTheDocument();
+    expect(within(dialog).getByText("mismo nombre")).toBeInTheDocument();
+
+    // First click switches to confirmation
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Fusionar todos" }),
+    );
+    const confirmBtn = within(dialog).getByRole("button", {
+      name: "Confirmar: eliminar 2 copia(s)",
+    });
+    expect(mockMergeDuplicateClientsAction).not.toHaveBeenCalled();
+
+    // Second click merges all groups sequentially
+    fireEvent.click(confirmBtn);
+
+    await waitFor(() => {
+      expect(mockMergeDuplicateClientsAction).toHaveBeenCalledTimes(2);
+      expect(mockRefresh).toHaveBeenCalledTimes(1);
+    });
   });
 });

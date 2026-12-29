@@ -15,10 +15,12 @@ import {
   XCircle,
 } from "lucide-react";
 import {
+  CLIENT_IMPORT_TEMPLATE_COLUMNS,
   buildClientImportErrorsCsv,
   buildClientImportTemplateCsv,
   buildClientImportTemplateXlsx,
   parseClientImportFile,
+  type ClientConfigCatalog,
   type ClientImportConfirmResult,
   type ClientImportDuplicateStrategy,
   type ClientImportPreviewResult,
@@ -35,13 +37,14 @@ export interface ClientImportModalProps {
   isOpen: boolean;
   onClose: () => void;
   onImported: () => void;
+  config?: ClientConfigCatalog;
 }
 
 type ImportStep = 1 | 2 | 3;
 type PreviewFilterTab = "all" | "create" | "duplicate" | "error";
 
 const EXPECTED_COLUMNS_HINT =
-  "Tipo, Nombres / Razón social, Documento, Teléfono, Correo, Distrito, Dirección, Origen, Notas";
+  "Tipo, Nombres, Apellidos, Razón social, Nombre comercial, Tipo/Número de documento, Teléfono principal (+ contacto y Teléfono 2), Correo (+ contacto), Dirección (Departamento, Provincia, Distrito, Referencia, Anillo de cobertura, Enlace Google Maps), Origen, Segmento y Notas";
 
 function triggerBrowserDownload(
   content: BlobPart,
@@ -73,6 +76,7 @@ export function ClientImportModal({
   isOpen,
   onClose,
   onImported,
+  config,
 }: ClientImportModalProps) {
   const titleId = useId();
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -207,10 +211,18 @@ export function ClientImportModal({
     };
   }, [preview, duplicateStrategy, dbDuplicatesCount, fileDuplicatesCount]);
 
+  const activeCustomFields = useMemo(
+    () =>
+      (config?.campos_personalizados ?? []).filter(
+        (field) => field.activo !== false,
+      ),
+    [config],
+  );
+
   if (!isOpen) return null;
 
   const handleDownloadXlsxTemplate = () => {
-    const bytes = buildClientImportTemplateXlsx();
+    const bytes = buildClientImportTemplateXlsx({ config });
     triggerBrowserDownload(
       bytes as unknown as BlobPart,
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -219,7 +231,7 @@ export function ClientImportModal({
   };
 
   const handleDownloadCsvTemplate = () => {
-    const csv = buildClientImportTemplateCsv();
+    const csv = buildClientImportTemplateCsv(config);
     triggerBrowserDownload(
       csv,
       "text/csv;charset=utf-8",
@@ -235,7 +247,7 @@ export function ClientImportModal({
     }>,
   ) => {
     if (rowsToExport.length === 0) return;
-    const csv = buildClientImportErrorsCsv(rowsToExport);
+    const csv = buildClientImportErrorsCsv(rowsToExport, config);
     triggerBrowserDownload(
       csv,
       "text/csv;charset=utf-8",
@@ -491,10 +503,16 @@ export function ClientImportModal({
 
                 <p className="text-ink-muted border-line border-t pt-2.5 text-[11px] leading-relaxed">
                   <span className="text-ink font-semibold">
-                    Columnas esperadas:
+                    Incluye {CLIENT_IMPORT_TEMPLATE_COLUMNS.length} columnas
+                    base
+                    {activeCustomFields.length > 0
+                      ? ` y ${activeCustomFields.length} campo(s) personalizado(s) activo(s)`
+                      : ""}
+                    :
                   </span>{" "}
-                  {EXPECTED_COLUMNS_HINT}. Obligatorios: Nombres (o Razón social
-                  para empresas).
+                  {EXPECTED_COLUMNS_HINT}. En Excel incluye listas desplegables
+                  automáticas según tu configuración de CRM &amp; Clientes.
+                  Obligatorios: Nombres (o Razón social para empresas).
                 </p>
               </div>
 

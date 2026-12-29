@@ -10,7 +10,7 @@ import {
   type ClientImportPreviewRow,
   type ClientImportRawRow,
 } from "@vittkly/shared";
-import type { Database } from "@vittkly/db-types";
+import type { Database, Json } from "@vittkly/db-types";
 import { createClient as createServerClient } from "@/lib/supabase/server";
 import { getClientsConfig } from "./clients.repository";
 import { recalculateCompanyClientSegments } from "./clients-profile.repository";
@@ -235,6 +235,17 @@ export async function confirmClientImportInDb(
   const supabase = await createServerClient();
   const preview = await previewClientImportInDb(empresaId, rows);
 
+  const actionableCount = preview.rows.filter(
+    (item) =>
+      (item.status === "create" && Boolean(item.normalized)) ||
+      (item.status === "duplicate" &&
+        duplicateStrategy === "update" &&
+        Boolean(item.existingClientId) &&
+        Boolean(item.normalized)),
+  ).length;
+  const loadMode: "masiva" | "individual" =
+    actionableCount > 1 ? "masiva" : "individual";
+
   let createdCount = 0;
   let updatedCount = 0;
   let skippedCount = 0;
@@ -270,8 +281,8 @@ export async function confirmClientImportInDb(
             norm.tipo_persona === "persona" ? norm.nombres || null : null,
           apellidos:
             norm.tipo_persona === "persona" ? norm.apellidos || null : null,
-          razon_social:
-            norm.tipo_persona === "empresa" ? norm.razon_social || null : null,
+          razon_social: norm.razon_social || null,
+          nombre_comercial: norm.nombre_comercial || null,
           actualizado_por: userId,
         };
 
@@ -286,6 +297,31 @@ export async function confirmClientImportInDb(
       if (norm.referencia) updatePayload.referencia = norm.referencia;
       if (norm.origen) updatePayload.origen = norm.origen;
       if (norm.notas) updatePayload.notas = norm.notas;
+      if (norm.segmento_manual) {
+        updatePayload.segmento_manual = norm.segmento_manual;
+      }
+      if (norm.latitud !== null && norm.longitud !== null) {
+        updatePayload.latitud = norm.latitud;
+        updatePayload.longitud = norm.longitud;
+      }
+      const { data: existingRow } = await supabase
+        .from("clientes")
+        .select("campos_personalizados")
+        .eq("empresa_id", empresaId)
+        .eq("id", item.existingClientId)
+        .is("eliminado_en", null)
+        .maybeSingle();
+      const currentCustom =
+        existingRow?.campos_personalizados &&
+        typeof existingRow.campos_personalizados === "object" &&
+        !Array.isArray(existingRow.campos_personalizados)
+          ? (existingRow.campos_personalizados as Record<string, unknown>)
+          : {};
+      updatePayload.campos_personalizados = {
+        ...currentCustom,
+        ...norm.campos_personalizados,
+        _origen_carga: loadMode,
+      } as NonNullable<Json>;
 
       const { error: updateErr } = await supabase
         .from("clientes")
@@ -320,9 +356,8 @@ export async function confirmClientImportInDb(
         nombres: norm.tipo_persona === "persona" ? norm.nombres || null : null,
         apellidos:
           norm.tipo_persona === "persona" ? norm.apellidos || null : null,
-        razon_social:
-          norm.tipo_persona === "empresa" ? norm.razon_social || null : null,
-        nombre_comercial: null,
+        razon_social: norm.razon_social || null,
+        nombre_comercial: norm.nombre_comercial || null,
         documento_tipo: norm.documento_numero
           ? norm.documento_tipo || null
           : null,
@@ -334,6 +369,13 @@ export async function confirmClientImportInDb(
         distrito: norm.distrito || null,
         direccion: norm.direccion || null,
         referencia: norm.referencia || null,
+        segmento_manual: norm.segmento_manual,
+        latitud: norm.latitud,
+        longitud: norm.longitud,
+        campos_personalizados: {
+          ...norm.campos_personalizados,
+          _origen_carga: loadMode,
+        } as NonNullable<Json>,
         creado_por: userId,
         actualizado_por: userId,
       })
@@ -359,9 +401,25 @@ export async function confirmClientImportInDb(
         supabase.from("cliente_telefonos").insert({
           empresa_id: empresaId,
           cliente_id: inserted.id,
-          tipo: "movil",
+          tipo: norm.telefono_tipo || "movil",
+          etiqueta_contacto: norm.telefono_contacto || null,
           numero: norm.telefono,
           es_principal: true,
+          usos: [],
+          creado_por: userId,
+          actualizado_por: userId,
+        }),
+      );
+    }
+
+    if (norm.telefono_2 && norm.telefono_2 !== norm.telefono) {
+      childOps.push(
+        supabase.from("cliente_telefonos").insert({
+          empresa_id: empresaId,
+          cliente_id: inserted.id,
+          tipo: norm.telefono_2_tipo || "movil",
+          numero: norm.telefono_2,
+          es_principal: false,
           usos: [],
           creado_por: userId,
           actualizado_por: userId,
@@ -374,7 +432,8 @@ export async function confirmClientImportInDb(
         supabase.from("cliente_correos").insert({
           empresa_id: empresaId,
           cliente_id: inserted.id,
-          tipo: "personal",
+          tipo: norm.correo_tipo || "personal",
+          etiqueta_contacto: norm.correo_contacto || null,
           correo: norm.correo,
           es_principal: true,
           usos: [],
@@ -384,15 +443,29 @@ export async function confirmClientImportInDb(
       );
     }
 
-    if (norm.direccion || norm.distrito) {
+    if (
+      norm.direccion ||
+      norm.distrito ||
+      norm.departamento ||
+      norm.provincia
+    ) {
       childOps.push(
         supabase.from("cliente_direcciones").insert({
           empresa_id: empresaId,
           cliente_id: inserted.id,
-          tipo: "casa",
-          direccion: norm.direccion || norm.distrito,
+          tipo: norm.direccion_tipo || "casa",
+          direccion:
+            norm.direccion ||
+            norm.distrito ||
+            norm.provincia ||
+            norm.departamento,
+          departamento: norm.departamento || null,
+          provincia: norm.provincia || null,
           distrito: norm.distrito || null,
           referencia: norm.referencia || null,
+          anillo_cobertura: norm.anillo_cobertura || null,
+          latitud: norm.latitud,
+          longitud: norm.longitud,
           es_principal: true,
           creado_por: userId,
           actualizado_por: userId,

@@ -210,6 +210,21 @@ function translateAuditAction(rawAction: string): string {
   return rawAction.trim() || "Actualizado";
 }
 
+function readClientLoadModeFromAudit(
+  despues: unknown,
+): "Carga masiva" | "Carga individual" {
+  if (!despues || typeof despues !== "object" || Array.isArray(despues)) {
+    return "Carga individual";
+  }
+  const custom = (despues as Record<string, unknown>).campos_personalizados;
+  if (!custom || typeof custom !== "object" || Array.isArray(custom)) {
+    return "Carga individual";
+  }
+  return (custom as Record<string, unknown>)._origen_carga === "masiva"
+    ? "Carga masiva"
+    : "Carga individual";
+}
+
 /**
  * Obtiene el historial de auditoría de un cliente desde `auditoria`.
  * Si falla la consulta o RLS restringe el acceso, degrada de forma segura a `[]`.
@@ -223,7 +238,7 @@ export async function getClientAuditHistoryById(
     const { data, error } = await supabase
       .from("auditoria")
       .select(
-        "id, accion, actor_nombre, actor_correo, detalle, campos_modificados, creado_en",
+        "id, accion, actor_nombre, actor_correo, detalle, campos_modificados, despues, creado_en",
       )
       .eq("empresa_id", empresaId)
       .eq("registro_id", clienteId)
@@ -236,6 +251,9 @@ export async function getClientAuditHistoryById(
     }
 
     return data.map((row) => {
+      const normalizedAction = row.accion.trim().toLowerCase();
+      const isCreateAction =
+        normalizedAction === "crear" || normalizedAction === "insert";
       const actionLabel = translateAuditAction(row.accion);
       const campos = Array.isArray(row.campos_modificados)
         ? row.campos_modificados.filter(
@@ -243,11 +261,12 @@ export async function getClientAuditHistoryById(
           )
         : [];
       const detalle = row.detalle?.trim() || "";
-      const resumen =
-        detalle ||
-        (campos.length > 0
-          ? `${actionLabel} (${campos.join(", ")})`
-          : actionLabel);
+      const resumen = isCreateAction
+        ? `Creado · ${readClientLoadModeFromAudit(row.despues)}`
+        : detalle ||
+          (campos.length > 0
+            ? `${actionLabel} (${campos.join(", ")})`
+            : actionLabel);
 
       return {
         id: String(row.id),
@@ -277,6 +296,7 @@ export async function listClientsDirectoryBundle(
     clientsRes,
     settingsRes,
     phonesRes,
+    emailsRes,
     addressesRes,
     ordersRes,
     quotesRes,
@@ -286,7 +306,7 @@ export async function listClientsDirectoryBundle(
       supabase
         .from("clientes")
         .select(
-          "id, tipo_persona, nombre_completo, nombres, apellidos, razon_social, nombre_comercial, documento_tipo, documento_numero, origen, telefono, correo, direccion, distrito, referencia, latitud, longitud, notas, segmento_calculado, segmento_manual, creado_en, actualizado_en",
+          "id, tipo_persona, nombre_completo, nombres, apellidos, razon_social, nombre_comercial, documento_tipo, documento_numero, origen, telefono, correo, direccion, distrito, referencia, latitud, longitud, notas, campos_personalizados, segmento_calculado, segmento_manual, creado_en, actualizado_en",
         )
         .eq("empresa_id", empresaId)
         .is("eliminado_en", null)
@@ -300,13 +320,18 @@ export async function listClientsDirectoryBundle(
       .maybeSingle(),
     supabase
       .from("cliente_telefonos")
-      .select("cliente_id, numero, tipo, es_principal")
+      .select("cliente_id, numero, tipo, etiqueta_contacto, es_principal")
+      .eq("empresa_id", empresaId)
+      .is("eliminado_en", null),
+    supabase
+      .from("cliente_correos")
+      .select("cliente_id, correo, tipo, etiqueta_contacto, es_principal")
       .eq("empresa_id", empresaId)
       .is("eliminado_en", null),
     supabase
       .from("cliente_direcciones")
       .select(
-        "cliente_id, direccion, distrito, provincia, departamento, referencia, latitud, longitud, es_principal",
+        "cliente_id, tipo, direccion, distrito, provincia, departamento, referencia, anillo_cobertura, latitud, longitud, es_principal",
       )
       .eq("empresa_id", empresaId)
       .is("eliminado_en", null),
@@ -333,7 +358,12 @@ export async function listClientsDirectoryBundle(
 
   const phonesByClient = new Map<
     string,
-    Array<{ numero: string; tipo: string; es_principal: boolean }>
+    Array<{
+      numero: string;
+      tipo: string;
+      etiqueta_contacto: string | null;
+      es_principal: boolean;
+    }>
   >();
   if (!phonesRes.error && phonesRes.data) {
     for (const phone of phonesRes.data) {
@@ -343,14 +373,33 @@ export async function listClientsDirectoryBundle(
     }
   }
 
+  const emailsByClient = new Map<
+    string,
+    Array<{
+      correo: string;
+      tipo: string;
+      etiqueta_contacto: string | null;
+      es_principal: boolean;
+    }>
+  >();
+  if (!emailsRes.error && emailsRes.data) {
+    for (const email of emailsRes.data) {
+      const list = emailsByClient.get(email.cliente_id) ?? [];
+      list.push(email);
+      emailsByClient.set(email.cliente_id, list);
+    }
+  }
+
   const addressesByClient = new Map<
     string,
     Array<{
+      tipo: string;
       direccion: string;
       distrito: string | null;
       provincia: string | null;
       departamento: string | null;
       referencia: string | null;
+      anillo_cobertura: string | null;
       latitud: number | null;
       longitud: number | null;
       es_principal: boolean;
@@ -419,6 +468,9 @@ export async function listClientsDirectoryBundle(
   const clients = rawClients.map((c) => {
     const phones = phonesByClient.get(c.id) ?? [];
     const primaryPhone = phones.find((p) => p.es_principal) ?? phones[0];
+    const secondaryPhone = phones.find((p) => p !== primaryPhone) ?? null;
+    const emails = emailsByClient.get(c.id) ?? [];
+    const primaryEmail = emails.find((e) => e.es_principal) ?? emails[0];
     const addresses = addressesByClient.get(c.id) ?? [];
     const primaryAddress =
       addresses.find((a) => a.es_principal) ?? addresses[0];
@@ -428,45 +480,67 @@ export async function listClientsDirectoryBundle(
         : null;
     const computedDisplayName =
       buildClientDisplayName(c) || c.nombre_completo.trim() || "Sin nombre";
+    const customFields =
+      c.campos_personalizados &&
+      typeof c.campos_personalizados === "object" &&
+      !Array.isArray(c.campos_personalizados)
+        ? (c.campos_personalizados as Record<string, unknown>)
+        : null;
 
-    return normalizeClientRecord({
-      id: c.id,
-      fullName: computedDisplayName,
-      companyName,
-      personType: c.tipo_persona,
-      documentType: c.documento_tipo,
-      documentNumber: c.documento_numero,
-      segment: resolveEffectiveClientSegment(c, settings.umbrales_segmentos),
-      originCode: c.origen,
-      originLabel: resolveOptionLabel(c.origen, settings.origenes_cliente),
-      phone: primaryPhone?.numero ?? c.telefono,
-      phoneType: primaryPhone?.tipo ?? null,
-      extraPhonesCount: Math.max(0, phones.length - 1),
-      email: c.correo,
-      district: primaryAddress?.distrito ?? c.distrito,
-      address: primaryAddress?.direccion ?? c.direccion,
-      reference: primaryAddress?.referencia ?? c.referencia,
-      city: primaryAddress?.provincia ?? primaryAddress?.departamento ?? null,
-      lat:
-        primaryAddress?.latitud !== null &&
-        primaryAddress?.latitud !== undefined
-          ? Number(primaryAddress.latitud)
-          : c.latitud !== null && c.latitud !== undefined
-            ? Number(c.latitud)
-            : null,
-      lng:
-        primaryAddress?.longitud !== null &&
-        primaryAddress?.longitud !== undefined
-          ? Number(primaryAddress.longitud)
-          : c.longitud !== null && c.longitud !== undefined
-            ? Number(c.longitud)
-            : null,
-      extraAddressesCount: Math.max(0, addresses.length - 1),
-      metrics: metricsByClient.get(c.id) ?? createEmptyCommercialMetrics(),
-      notes: c.notas,
-      createdAt: c.creado_en,
-      updatedAt: c.actualizado_en,
-    });
+    return {
+      ...normalizeClientRecord({
+        id: c.id,
+        fullName: computedDisplayName,
+        companyName,
+        personType: c.tipo_persona,
+        documentType: c.documento_tipo,
+        documentNumber: c.documento_numero,
+        segment: resolveEffectiveClientSegment(c, settings.umbrales_segmentos),
+        originCode: c.origen,
+        originLabel: resolveOptionLabel(c.origen, settings.origenes_cliente),
+        phone: primaryPhone?.numero ?? c.telefono,
+        phoneType: primaryPhone?.tipo ?? null,
+        extraPhonesCount: Math.max(0, phones.length - 1),
+        email: primaryEmail?.correo ?? c.correo,
+        district: primaryAddress?.distrito ?? c.distrito,
+        address: primaryAddress?.direccion ?? c.direccion,
+        reference: primaryAddress?.referencia ?? c.referencia,
+        city: primaryAddress?.provincia ?? primaryAddress?.departamento ?? null,
+        lat:
+          primaryAddress?.latitud !== null &&
+          primaryAddress?.latitud !== undefined
+            ? Number(primaryAddress.latitud)
+            : c.latitud !== null && c.latitud !== undefined
+              ? Number(c.latitud)
+              : null,
+        lng:
+          primaryAddress?.longitud !== null &&
+          primaryAddress?.longitud !== undefined
+            ? Number(primaryAddress.longitud)
+            : c.longitud !== null && c.longitud !== undefined
+              ? Number(c.longitud)
+              : null,
+        extraAddressesCount: Math.max(0, addresses.length - 1),
+        metrics: metricsByClient.get(c.id) ?? createEmptyCommercialMetrics(),
+        notes: c.notas,
+        createdAt: c.creado_en,
+        updatedAt: c.actualizado_en,
+      }),
+      firstName: c.nombres?.trim() || null,
+      lastName: c.apellidos?.trim() || null,
+      legalName: c.razon_social?.trim() || null,
+      tradeName: c.nombre_comercial?.trim() || null,
+      phoneContact: primaryPhone?.etiqueta_contacto?.trim() || null,
+      secondaryPhone: secondaryPhone?.numero?.trim() || null,
+      secondaryPhoneType: secondaryPhone?.tipo?.trim() || null,
+      emailType: primaryEmail?.tipo?.trim() || null,
+      emailContact: primaryEmail?.etiqueta_contacto?.trim() || null,
+      addressType: primaryAddress?.tipo?.trim() || null,
+      department: primaryAddress?.departamento?.trim() || null,
+      province: primaryAddress?.provincia?.trim() || null,
+      coverageRing: primaryAddress?.anillo_cobertura?.trim() || null,
+      customFields,
+    };
   });
 
   return {

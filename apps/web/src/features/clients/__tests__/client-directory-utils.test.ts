@@ -1,4 +1,10 @@
 import { describe, expect, it } from "vitest";
+import {
+  CLIENT_IMPORT_TEMPLATE_COLUMNS,
+  DEFAULT_CLIENT_CONFIG,
+  parseXlsxMatrix,
+  type ClientConfigCatalog,
+} from "@vittkly/shared";
 import { buildClientsKpiSummary } from "../utils/client-kpi.calculator";
 import {
   computeQuickChipCounts,
@@ -6,7 +12,10 @@ import {
   findDuplicateClientIds,
   isDirectOrigin,
 } from "../utils/client-filter.utils";
-import { buildClientsCsv } from "../utils/client-format.utils";
+import {
+  buildClientsCsv,
+  buildClientsExcelXlsx,
+} from "../utils/client-format.utils";
 import {
   normalizeClientMetrics,
   normalizeClientRecord,
@@ -230,6 +239,162 @@ describe("client-filter, sort & csv utils", () => {
     expect(csv.startsWith("\uFEFF")).toBe(true);
     expect(csv).toContain(`"'=HYPERLINK(""https://evil.example"",""Click"")"`);
     expect(csv).toContain("'+51 970140370");
+  });
+
+  it("exporta Excel completo con 28 columnas base, campos personalizados activos y 4 métricas", async () => {
+    const config: ClientConfigCatalog = {
+      ...DEFAULT_CLIENT_CONFIG,
+      tipos_telefono: [
+        { codigo: "movil", nombre: "Móvil", orden: 1, activo: true },
+        { codigo: "fijo", nombre: "Fijo", orden: 2, activo: true },
+      ],
+      tipos_correo: [
+        {
+          codigo: "corporativo",
+          nombre: "Corporativo",
+          orden: 1,
+          activo: true,
+        },
+      ],
+      tipos_direccion: [
+        {
+          codigo: "principal",
+          nombre: "Sede Principal",
+          orden: 1,
+          activo: true,
+        },
+      ],
+      anillos_cobertura: [
+        { codigo: "anillo_1", nombre: "Anillo 1", orden: 1, activo: true },
+      ],
+      origenes_cliente: [
+        { codigo: "web", nombre: "Sitio Web", orden: 1, activo: true },
+      ],
+      campos_personalizados: [
+        {
+          codigo: "tiene_mascotas",
+          nombre: "Tiene mascotas",
+          tipo: "booleano",
+          orden: 2,
+          activo: true,
+        },
+        {
+          codigo: "tipo_inmueble",
+          nombre: "Tipo de inmueble",
+          tipo: "texto",
+          orden: 1,
+          activo: true,
+        },
+        {
+          codigo: "campo_inactivo",
+          nombre: "Inactivo",
+          tipo: "texto",
+          orden: 3,
+          activo: false,
+        },
+      ],
+    };
+
+    const row = {
+      ...makeClient({
+        id: "xlsx-1",
+        fullName: "ACME S.A.C.",
+        companyName: "ACME",
+        personType: "empresa",
+        documentType: "RUC",
+        documentNumber: "20123456789",
+        originCode: "web",
+        originLabel: "Sitio Web",
+        phone: "+51 987654321",
+        phoneType: "movil",
+        email: "contacto@acme.pe",
+        district: "Miraflores",
+        address: "Av. Larco 123",
+        reference: "Frente al parque",
+        lat: -12.1211,
+        lng: -77.0299,
+        notes: "Cliente clave",
+        metrics: {
+          quotesCount: 4,
+          soldQuotesCount: 3,
+          totalPurchasedAmount: 1500.5,
+          lastServiceDate: "2026-12-20T15:00:00.000Z",
+        },
+      }),
+      firstName: null,
+      lastName: null,
+      legalName: "ACME S.A.C.",
+      tradeName: "ACME",
+      phoneContact: "Ana",
+      secondaryPhone: "+593 991234567",
+      secondaryPhoneType: "fijo",
+      emailType: "corporativo",
+      emailContact: "Gerencia",
+      addressType: "principal",
+      department: "Lima",
+      province: "Lima",
+      coverageRing: "anillo_1",
+      customFields: {
+        tipo_inmueble: "Oficina",
+        tiene_mascotas: true,
+        campo_inactivo: "no exportar",
+      },
+    };
+
+    const bytes = buildClientsExcelXlsx([row], config);
+    const matrix = await parseXlsxMatrix(bytes);
+
+    expect(matrix).toHaveLength(2);
+    const [headers, values] = matrix;
+
+    expect(headers).toEqual([
+      ...CLIENT_IMPORT_TEMPLATE_COLUMNS,
+      "Tipo de inmueble",
+      "Tiene mascotas",
+      "Cotizaciones",
+      "Vendidas",
+      "Total comprado (PEN)",
+      "Último servicio",
+    ]);
+    expect(headers).toHaveLength(34);
+
+    const byHeader = Object.fromEntries(
+      headers.map((header, idx) => [header, values[idx] ?? ""]),
+    );
+    expect(byHeader["Tipo"]).toBe("Empresa");
+    expect(byHeader["Razón social"]).toBe("ACME S.A.C.");
+    expect(byHeader["Nombre comercial"]).toBe("ACME");
+    expect(byHeader["Tipo de documento"]).toBe("RUC");
+    expect(byHeader["Número de documento"]).toBe("20123456789");
+    expect(byHeader["Tipo de teléfono"]).toBe("Móvil");
+    expect(byHeader["Código de país"]).toBe("+51");
+    expect(byHeader["Teléfono"]).toBe("987654321");
+    expect(byHeader["Contacto del teléfono"]).toBe("Ana");
+    expect(byHeader["Tipo de teléfono 2"]).toBe("Fijo");
+    expect(byHeader["Código de país 2"]).toBe("+593");
+    expect(byHeader["Teléfono 2"]).toBe("991234567");
+    expect(byHeader["Tipo de correo"]).toBe("Corporativo");
+    expect(byHeader["Correo"]).toBe("contacto@acme.pe");
+    expect(byHeader["Contacto del correo"]).toBe("Gerencia");
+    expect(byHeader["Tipo de dirección"]).toBe("Sede Principal");
+    expect(byHeader["Departamento"]).toBe("Lima");
+    expect(byHeader["Provincia"]).toBe("Lima");
+    expect(byHeader["Distrito"]).toBe("Miraflores");
+    expect(byHeader["Dirección"]).toBe("Av. Larco 123");
+    expect(byHeader["Referencia"]).toBe("Frente al parque");
+    expect(byHeader["Anillo de cobertura"]).toBe("Anillo 1");
+    expect(byHeader["Enlace Google Maps"]).toBe(
+      "https://www.google.com/maps?q=-12.1211,-77.0299",
+    );
+    expect(byHeader["Origen"]).toBe("Sitio Web");
+    expect(byHeader["Segmento"]).toBe("Nuevo");
+    expect(byHeader["Notas"]).toBe("Cliente clave");
+    expect(byHeader["Tipo de inmueble"]).toBe("Oficina");
+    expect(byHeader["Tiene mascotas"]).toBe("Sí");
+    expect(byHeader["Cotizaciones"]).toBe("4");
+    expect(byHeader["Vendidas"]).toBe("3");
+    expect(byHeader["Total comprado (PEN)"]).toBe("1500.5");
+    expect(byHeader["Último servicio"]).not.toBe("");
   });
 
   it("sanitiza métricas negativas, NaN, fechas inválidas y segmentos desconocidos en client-normalizer.utils", () => {

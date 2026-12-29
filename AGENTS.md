@@ -84,3 +84,13 @@ El cliente exige un diseño **idéntico a su artefacto** (`Central de Servicios 
 - Los módulos sin implementar son cascarones: breadcrumb + una tarjeta _"Módulo en preparación • Próximamente disponible"_; título y código una sola vez.
 - Prohibido `alert()`, toasts de "próxima fase", contadores inventados y estado local que simule persistencia.
 - Ante cualquier duda de diseño: **pregunta al usuario**; no rellenes huecos por iniciativa propia.
+
+---
+
+## 7. Eficiencia de tokens y lectura de código
+
+- Nunca uses `grep -C` o `rg -C` con más de 2 líneas de contexto en múltiples archivos.
+- Al buscar en el repositorio, usa primero `rg -l` (o `grep -rl` si `rg` no está instalado) para identificar archivos y luego lee solo el rango de líneas relevante.
+- Si usas `rg` con contexto, incluye siempre `--heading` para evitar repetir rutas por línea.
+- No leas archivos completos si solo necesitas revisar una función o un bloque específico.
+- Ignora siempre `node_modules`, `.next`, `dist`, `pnpm-lock.yaml` y archivos generados.

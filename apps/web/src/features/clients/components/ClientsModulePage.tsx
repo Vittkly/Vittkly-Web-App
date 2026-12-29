@@ -21,9 +21,13 @@ import type {
   ClientDirectoryBundle,
   ClientSavedView,
 } from "../types/client-directory.types";
-import { downloadClientsCsv } from "../utils/client-format.utils";
+import { downloadClientsExcel } from "../utils/client-format.utils";
 import { buildClientsKpiSummary } from "../utils/client-kpi.calculator";
 import { ClientBulkWhatsAppModal } from "./ClientBulkWhatsAppModal";
+import {
+  ClientDuplicatesModal,
+  findDuplicateGroups,
+} from "./ClientDuplicatesModal";
 import { ClientFormModal } from "./ClientFormModal";
 import { ClientImportModal } from "./ClientImportModal";
 import { ClientsActionBar } from "./ClientsActionBar";
@@ -57,6 +61,7 @@ export function ClientsModulePage({
   const router = useRouter();
   const [bulkWhatsAppOpen, setBulkWhatsAppOpen] = useState(false);
   const [importModalOpen, setImportModalOpen] = useState(false);
+  const [duplicatesModalOpen, setDuplicatesModalOpen] = useState(false);
   const [savedViews, setSavedViews] = useState<ClientSavedView[]>([]);
   const [isSavingView, setIsSavingView] = useState(false);
   const [deletingViewId, setDeletingViewId] = useState<string | null>(null);
@@ -192,6 +197,15 @@ export function ClientsModulePage({
     [bundle.clients, referenceDate, riskThresholdDays],
   );
 
+  const duplicateClientsCount = useMemo(
+    () =>
+      findDuplicateGroups(bundle.clients).reduce(
+        (sum, group) => sum + group.items.length,
+        0,
+      ),
+    [bundle.clients],
+  );
+
   const selectedClients = useMemo(
     () =>
       filtering.filteredClients.filter((c) =>
@@ -257,13 +271,10 @@ export function ClientsModulePage({
         <ClientsActionBar
           canEdit={bundle.canEdit}
           canAccessConfig={canAccessConfig}
-          duplicatesCount={filtering.duplicatesCount}
-          onlyDuplicates={filtering.onlyDuplicates}
+          duplicatesCount={duplicateClientsCount}
           onCreateClient={crud.openCreateModal}
           onOpenImport={() => setImportModalOpen(true)}
-          onToggleDuplicates={() =>
-            filtering.setOnlyDuplicates((prev) => !prev)
-          }
+          onOpenDuplicates={() => setDuplicatesModalOpen(true)}
         />
 
         <ClientsFilterToolbar
@@ -284,7 +295,9 @@ export function ClientsModulePage({
           onSaveView={handleSaveView}
           onApplyView={handleApplyView}
           onDeleteView={handleDeleteView}
-          onExportCsv={() => downloadClientsCsv(filtering.filteredClients)}
+          onExportCsv={() =>
+            downloadClientsExcel(filtering.filteredClients, bundle.config)
+          }
           resultsCount={filtering.filteredClients.length}
         />
 
@@ -334,7 +347,7 @@ export function ClientsModulePage({
                   className="border-line bg-surface-raised text-ink hover:bg-surface-sunken hover:border-primary/40 focus-visible:outline-focus inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-[10px] border px-4 text-sm font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 sm:min-h-10"
                 >
                   <Upload className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>Importar Excel</span>
+                  <span>Importar clientes</span>
                 </button>
               </div>
             )}
@@ -432,7 +445,17 @@ export function ClientsModulePage({
       <ClientImportModal
         isOpen={importModalOpen}
         onClose={() => setImportModalOpen(false)}
+        config={bundle.config}
         onImported={() => router.refresh()}
+      />
+
+      {/* Modal de revisión y fusión de clientes duplicados */}
+      <ClientDuplicatesModal
+        isOpen={duplicatesModalOpen}
+        onClose={() => setDuplicatesModalOpen(false)}
+        clients={bundle.clients}
+        canEdit={bundle.canEdit}
+        onMerged={() => router.refresh()}
       />
     </div>
   );

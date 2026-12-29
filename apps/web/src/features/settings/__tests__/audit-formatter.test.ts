@@ -967,3 +967,114 @@ describe("audit-formatter — filterAuditLogEntries y búsqueda combinada (R4)",
     ).toBe(false);
   });
 });
+
+describe("audit-formatter — Carga individual vs Carga masiva en clientes", () => {
+  it("etiqueta creación como Carga masiva o Carga individual según _origen_carga", () => {
+    const bulkCreate = formatAuditLogEntry({
+      id: 910,
+      empresa_id: "org-1",
+      usuario_id: "u-1",
+      accion: "crear",
+      tabla: "clientes",
+      entidad_nombre: "Inversiones Sol SAC",
+      despues: {
+        nombre_completo: "Inversiones Sol SAC",
+        campos_personalizados: { _origen_carga: "masiva" },
+      },
+      creado_en: "2026-12-29T10:00:00Z",
+    });
+    expect(bulkCreate.resumen).toBe(
+      "Registró al cliente «Inversiones Sol SAC» (Carga masiva)",
+    );
+
+    const singleCreate = formatAuditLogEntry({
+      id: 911,
+      empresa_id: "org-1",
+      usuario_id: "u-1",
+      accion: "crear",
+      tabla: "clientes",
+      entidad_nombre: "María López",
+      despues: {
+        nombre_completo: "María López",
+        campos_personalizados: { _origen_carga: "individual" },
+      },
+      creado_en: "2026-12-29T10:00:00Z",
+    });
+    expect(singleCreate.resumen).toBe(
+      "Registró al cliente «María López» (Carga individual)",
+    );
+
+    const legacyCreate = formatAuditLogEntry({
+      id: 912,
+      empresa_id: "org-1",
+      usuario_id: "u-1",
+      accion: "crear",
+      tabla: "clientes",
+      entidad_nombre: "Jorge Ruiz",
+      despues: {
+        nombre_completo: "Jorge Ruiz",
+      },
+      creado_en: "2026-12-29T10:00:00Z",
+    });
+    expect(legacyCreate.resumen).toBe(
+      "Registró al cliente «Jorge Ruiz» (Carga individual)",
+    );
+  });
+
+  it("etiqueta edición como Carga masiva solo al pasar a _origen_carga masiva y omite claves internas con _", () => {
+    const bulkUpdate = formatAuditLogEntry({
+      id: 913,
+      empresa_id: "org-1",
+      usuario_id: "u-1",
+      accion: "editar",
+      tabla: "clientes",
+      entidad_nombre: "Clínica Norte",
+      antes: {
+        nombre_completo: "Clínica Norte",
+        campos_personalizados: { rubro: "salud" },
+      },
+      despues: {
+        nombre_completo: "Clínica Norte",
+        campos_personalizados: { rubro: "salud", _origen_carga: "masiva" },
+      },
+      creado_en: "2026-12-29T10:00:00Z",
+    });
+    expect(bulkUpdate.resumen).toBe(
+      "Actualizó datos del cliente «Clínica Norte» (Carga masiva)",
+    );
+    expect(bulkUpdate.cambios).toEqual([]);
+
+    const manualEditOnBulk = formatAuditLogEntry({
+      id: 914,
+      empresa_id: "org-1",
+      usuario_id: "u-1",
+      accion: "editar",
+      tabla: "clientes",
+      entidad_nombre: "Clínica Norte",
+      antes: {
+        nombre_completo: "Clínica Norte",
+        campos_personalizados: { _origen_carga: "masiva", rubro: "salud" },
+      },
+      despues: {
+        nombre_completo: "Clínica Norte",
+        campos_personalizados: { _origen_carga: "masiva", rubro: "clinica" },
+      },
+      creado_en: "2026-12-29T10:00:00Z",
+    });
+    expect(manualEditOnBulk.resumen).toBe(
+      "Actualizó datos del cliente «Clínica Norte»",
+    );
+    expect(manualEditOnBulk.cambios).toEqual([
+      "Campos personalizados: actualizado",
+    ]);
+
+    const directUnderscoreChanges = formatAuditChanges({
+      accion: "editar",
+      tabla: "clientes",
+      campos_modificados: ["_origen_carga", "distrito"],
+      antes: { _origen_carga: "individual", distrito: "Surco" },
+      despues: { _origen_carga: "masiva", distrito: "Miraflores" },
+    });
+    expect(directUnderscoreChanges).toEqual(["Distrito: Surco → Miraflores"]);
+  });
+});

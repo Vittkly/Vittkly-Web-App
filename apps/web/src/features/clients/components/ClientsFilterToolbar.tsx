@@ -3,7 +3,7 @@
 import React, { useEffect, useId, useState } from "react";
 import {
   ChevronDown,
-  Download,
+  FileSpreadsheet,
   Search,
   SlidersHorizontal,
   Star,
@@ -321,7 +321,7 @@ export function ClientsFilterToolbar({
               aria-hidden="true"
             />
             <input
-              type="search"
+              type="text"
               value={searchInput}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder="Buscar: nombre, empresa, celular, DNI/RUC, correo..."
@@ -428,16 +428,20 @@ export function ClientsFilterToolbar({
               )}
             </button>
 
-            {/* Botón Excel (solo ícono en móvil, texto en sm+) */}
+            {/* Botón Descargar clientes (solo ícono en móvil, texto en sm+) */}
             <button
               type="button"
               onClick={onExportCsv}
               disabled={resultsCount === 0}
-              aria-label="Exportar Excel"
-              className="border-line bg-surface-raised text-ink hover:border-primary/40 hover:bg-surface-sunken focus-visible:outline-focus inline-flex h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border px-3 text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:h-10 sm:min-w-0"
+              aria-label="Descargar clientes en Excel"
+              title="Descargar clientes en Excel (.xlsx)"
+              className="border-line bg-surface-raised text-ink hover:border-primary/40 hover:bg-surface-sunken focus-visible:outline-focus inline-flex h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border px-3 text-[13px] font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:h-10 sm:min-w-0"
             >
-              <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span className="hidden sm:inline">Excel</span>
+              <FileSpreadsheet
+                className="h-3.5 w-3.5 shrink-0"
+                aria-hidden="true"
+              />
+              <span className="hidden sm:inline">Descargar clientes</span>
             </button>
           </div>
         </div>

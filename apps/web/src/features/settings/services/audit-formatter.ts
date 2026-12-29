@@ -1108,6 +1108,18 @@ function formatSingleChangePill(
   return `${label}: ${beforeFormatted.text} → ${afterFormatted.text}`;
 }
 
+function stripInternalKeys(value: unknown): unknown {
+  const obj = asJsonObject(value);
+  if (!obj) return value;
+  const cleaned: Record<string, unknown> = {};
+  for (const [key, val] of Object.entries(obj)) {
+    if (!key.startsWith("_")) {
+      cleaned[key] = val;
+    }
+  }
+  return cleaned;
+}
+
 export function formatAuditChanges(
   row: Pick<
     RawAuditLogRow,
@@ -1134,9 +1146,18 @@ export function formatAuditChanges(
       if (!obj) continue;
       const campo = readString(obj, "campo");
       if (!campo) continue;
+      const lower = campo.trim().toLowerCase();
       if (
-        NOISE_DIFF_KEYS.has(campo.toLowerCase()) ||
-        (tabla === "empresa_configuracion" && campo.toLowerCase() === "version")
+        lower.startsWith("_") ||
+        NOISE_DIFF_KEYS.has(lower) ||
+        (tabla === "empresa_configuracion" && lower === "version")
+      ) {
+        continue;
+      }
+      if (
+        lower === "campos_personalizados" &&
+        JSON.stringify(stripInternalKeys(obj.antes ?? null)) ===
+          JSON.stringify(stripInternalKeys(obj.despues ?? null))
       ) {
         continue;
       }
@@ -1167,8 +1188,17 @@ export function formatAuditChanges(
       const lower = campo.trim().toLowerCase();
       if (!lower) continue;
       if (
+        lower.startsWith("_") ||
         NOISE_DIFF_KEYS.has(lower) ||
         (tabla === "empresa_configuracion" && lower === "version")
+      ) {
+        continue;
+      }
+      if (
+        lower === "campos_personalizados" &&
+        (antes || despues) &&
+        JSON.stringify(stripInternalKeys(antes?.[campo] ?? null)) ===
+          JSON.stringify(stripInternalKeys(despues?.[campo] ?? null))
       ) {
         continue;
       }
@@ -1210,6 +1240,7 @@ export function formatAuditChanges(
     for (const key of Array.from(allKeys).sort()) {
       const lower = key.toLowerCase();
       if (
+        lower.startsWith("_") ||
         NOISE_DIFF_KEYS.has(lower) ||
         isSecretFieldKey(lower) ||
         (tabla === "empresa_configuracion" && lower === "version")
@@ -1218,7 +1249,11 @@ export function formatAuditChanges(
       }
       const oldVal = antes?.[key] ?? null;
       const newVal = despues?.[key] ?? null;
-      if (JSON.stringify(oldVal) === JSON.stringify(newVal)) {
+      const oldComparable =
+        lower === "campos_personalizados" ? stripInternalKeys(oldVal) : oldVal;
+      const newComparable =
+        lower === "campos_personalizados" ? stripInternalKeys(newVal) : newVal;
+      if (JSON.stringify(oldComparable) === JSON.stringify(newComparable)) {
         continue;
       }
       const pill = formatSingleChangePill(key, oldVal, newVal, row, context);
@@ -1407,12 +1442,24 @@ function synthesizeResumen(
     }
 
     case "clientes": {
-      if (accion === "crear") return `Registró al cliente «${targetLabel}»`;
+      const despuesCustom = asJsonObject(despues?.campos_personalizados);
+      const antesCustom = asJsonObject(antes?.campos_personalizados);
+      const origenCarga = readString(despuesCustom, "_origen_carga");
+      const prevOrigenCarga = readString(antesCustom, "_origen_carga");
+
+      if (accion === "crear") {
+        const modeLabel =
+          origenCarga === "masiva" ? "Carga masiva" : "Carga individual";
+        return `Registró al cliente «${targetLabel}» (${modeLabel})`;
+      }
       if (tipoEvento === "suspender")
         return `Desactivó al cliente «${targetLabel}»`;
       if (tipoEvento === "reactivar")
         return `Reactivó al cliente «${targetLabel}»`;
       if (accion === "borrar") return `Eliminó al cliente «${targetLabel}»`;
+      if (origenCarga === "masiva" && prevOrigenCarga !== "masiva") {
+        return `Actualizó datos del cliente «${targetLabel}» (Carga masiva)`;
+      }
       return `Actualizó datos del cliente «${targetLabel}»`;
     }
 
