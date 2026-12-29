@@ -4,6 +4,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { ResolvedClientSegment } from "@vittkly/shared";
 import { getClientFichaDataAction } from "../actions/clients.actions";
+import type {
+  ClientHistoryOrderItem,
+  ClientHistoryQuoteItem,
+} from "../services/clients-profile.repository";
 import type { ClientDetail } from "../types/client.types";
 
 function syncClientQueryParam(clientId: string | null) {
@@ -34,6 +38,12 @@ export function useClientsCrud({
   const [editingClient, setEditingClient] = useState<ClientDetail | null>(null);
   const [editingSegment, setEditingSegment] =
     useState<ResolvedClientSegment | null>(null);
+  const [editingOrders, setEditingOrders] = useState<ClientHistoryOrderItem[]>(
+    [],
+  );
+  const [editingQuotes, setEditingQuotes] = useState<ClientHistoryQuoteItem[]>(
+    [],
+  );
   const [isLoadingFicha, setIsLoadingFicha] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const handledNewParamRef = useRef(false);
@@ -45,6 +55,8 @@ export function useClientsCrud({
     if (openNewOnMount && canEdit) {
       setEditingClient(null);
       setEditingSegment(null);
+      setEditingOrders([]);
+      setEditingQuotes([]);
       setIsFormOpen(true);
     }
   }
@@ -66,6 +78,8 @@ export function useClientsCrud({
     setActionError(null);
     setEditingClient(null);
     setEditingSegment(null);
+    setEditingOrders([]);
+    setEditingQuotes([]);
     syncClientQueryParam(null);
     setIsFormOpen(true);
   }, [canEdit]);
@@ -83,6 +97,8 @@ export function useClientsCrud({
       }
       setEditingClient(res.data.clientDetail);
       setEditingSegment(res.data.segment);
+      setEditingOrders(res.data.orders ?? []);
+      setEditingQuotes(res.data.quotes ?? []);
       setIsFormOpen(true);
       syncClientQueryParam(clientId);
     } catch {
@@ -107,6 +123,8 @@ export function useClientsCrud({
     setIsFormOpen(false);
     setEditingClient(null);
     setEditingSegment(null);
+    setEditingOrders([]);
+    setEditingQuotes([]);
     syncClientQueryParam(null);
   }, []);
 
@@ -115,6 +133,8 @@ export function useClientsCrud({
     setIsFormOpen(false);
     setEditingClient(null);
     setEditingSegment(null);
+    setEditingOrders([]);
+    setEditingQuotes([]);
     syncClientQueryParam(null);
   }, []);
 
@@ -126,6 +146,8 @@ export function useClientsCrud({
     isFormOpen,
     editingClient,
     editingSegment,
+    editingOrders,
+    editingQuotes,
     isLoadingFicha,
     actionError,
     clearActionError,

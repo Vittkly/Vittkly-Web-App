@@ -4,7 +4,6 @@ import React, { useCallback, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Plus, SearchX, Upload, Users } from "lucide-react";
 import {
-  buildClientDirectoryQueryString,
   CLIENTS_PAGE_SIZE,
   type ClientDirectoryFilters,
 } from "@vittkly/shared";
@@ -72,48 +71,6 @@ export function ClientsModulePage({
   );
 
   const filtering = useClientsFiltering(bundle.clients, initialFilters);
-
-  const currentDirectoryQuery = useMemo(
-    () =>
-      buildClientDirectoryQueryString({
-        q: filtering.searchInput,
-        origen:
-          filtering.advancedFilters.originCode !== "all"
-            ? filtering.advancedFilters.originCode
-            : undefined,
-        distrito:
-          filtering.advancedFilters.districtFilter &&
-          filtering.advancedFilters.districtFilter !== "all"
-            ? filtering.advancedFilters.districtFilter
-            : undefined,
-        tipo:
-          filtering.advancedFilters.personTypeFilter &&
-          filtering.advancedFilters.personTypeFilter !== "all"
-            ? filtering.advancedFilters.personTypeFilter
-            : undefined,
-        segmento:
-          filtering.chipFilter !== "all" &&
-          filtering.chipFilter !== "with_services" &&
-          filtering.chipFilter !== "direct"
-            ? filtering.chipFilter
-            : undefined,
-        faltantes:
-          filtering.advancedFilters.missingDataFilter &&
-          filtering.advancedFilters.missingDataFilter !== "all"
-            ? filtering.advancedFilters.missingDataFilter
-            : undefined,
-      }),
-    [filtering.searchInput, filtering.advancedFilters, filtering.chipFilter],
-  );
-
-  const getClientProfileHref = useCallback(
-    (clientId: string) => {
-      if (!currentDirectoryQuery) return `/dashboard/clientes/${clientId}`;
-      const returnHref = `/dashboard/clientes?${currentDirectoryQuery}`;
-      return `/dashboard/clientes/${clientId}?from=${encodeURIComponent(returnHref)}`;
-    },
-    [currentDirectoryQuery],
-  );
 
   const filterResetKey = JSON.stringify({
     s: filtering.searchInput,
@@ -329,7 +286,6 @@ export function ClientsModulePage({
               onToggleSelect={selection.toggleSelect}
               onToggleSelectAll={selection.toggleSelectAllVisible}
               onOpenFicha={handleOpenFicha}
-              getClientProfileHref={getClientProfileHref}
               referenceDate={referenceDate}
             />
 
@@ -338,7 +294,6 @@ export function ClientsModulePage({
               selectedIds={selection.visibleSelectedIds}
               onToggleSelect={selection.toggleSelect}
               onOpenFicha={handleOpenFicha}
-              getClientProfileHref={getClientProfileHref}
               referenceDate={referenceDate}
             />
 
@@ -373,6 +328,8 @@ export function ClientsModulePage({
         client={crud.editingClient}
         segmentThresholds={bundle.thresholds}
         initialSegment={crud.editingSegment}
+        orders={crud.editingOrders}
+        quotes={crud.editingQuotes}
         readOnly={!bundle.canEdit}
         onSaved={crud.handleSaved}
       />

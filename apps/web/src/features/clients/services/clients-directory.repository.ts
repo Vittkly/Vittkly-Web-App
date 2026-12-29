@@ -19,6 +19,10 @@ import {
   normalizeClientRecord,
 } from "../utils/client-normalizer.utils";
 import { canUserEditClients } from "./clients.repository";
+import type {
+  ClientHistoryOrderItem,
+  ClientHistoryQuoteItem,
+} from "./clients-profile.repository";
 
 const OPEN_QUOTE_STATES = new Set(["borrador", "enviada"]);
 const SOLD_QUOTE_STATES = new Set(["aprobada", "convertida"]);
@@ -118,6 +122,69 @@ export async function getClientEffectiveSegment(
     clientRes.data,
     settings.umbrales_segmentos,
   );
+}
+
+/**
+ * Obtiene el historial reciente de órdenes de trabajo y cotizaciones de un cliente
+ * para mostrarlo dentro de la ficha modal sin recargar datos base del cliente.
+ */
+export async function getClientHistoryById(
+  empresaId: string,
+  clienteId: string,
+): Promise<{
+  orders: ClientHistoryOrderItem[];
+  quotes: ClientHistoryQuoteItem[];
+}> {
+  const supabase = await createServerClient();
+
+  const [ordersRes, quotesRes] = await Promise.all([
+    supabase
+      .from("ordenes_trabajo")
+      .select(
+        "id, codigo, titulo, estado, fecha_programada, completado_en, monto_total, moneda, distrito",
+      )
+      .eq("empresa_id", empresaId)
+      .eq("cliente_id", clienteId)
+      .is("eliminado_en", null)
+      .order("fecha_programada", { ascending: false })
+      .limit(50),
+    supabase
+      .from("cotizaciones")
+      .select("id, codigo, titulo, estado, fecha_emision, total, moneda")
+      .eq("empresa_id", empresaId)
+      .eq("cliente_id", clienteId)
+      .is("eliminado_en", null)
+      .order("fecha_emision", { ascending: false })
+      .limit(50),
+  ]);
+
+  const orders: ClientHistoryOrderItem[] = ordersRes.error
+    ? []
+    : (ordersRes.data ?? []).map((o) => ({
+        id: o.id,
+        codigo: o.codigo,
+        titulo: o.titulo,
+        estado: o.estado,
+        fechaProgramada: o.fecha_programada,
+        completadoEn: o.completado_en,
+        montoTotal: Number(o.monto_total || 0),
+        moneda: o.moneda,
+        distrito: o.distrito,
+      }));
+
+  const quotes: ClientHistoryQuoteItem[] = quotesRes.error
+    ? []
+    : (quotesRes.data ?? []).map((q) => ({
+        id: q.id,
+        codigo: q.codigo,
+        titulo: q.titulo,
+        estado: q.estado,
+        fechaEmision: q.fecha_emision,
+        total: Number(q.total || 0),
+        moneda: q.moneda,
+      }));
+
+  return { orders, quotes };
 }
 
 /**

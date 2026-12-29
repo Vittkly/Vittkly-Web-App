@@ -7,6 +7,10 @@ import type {
   ResolvedClientSegment,
 } from "@vittkly/shared";
 import type { ClientDetail } from "./client.types";
+import type {
+  ClientHistoryOrderItem,
+  ClientHistoryQuoteItem,
+} from "../services/clients-profile.repository";
 
 export interface ClientLocationSummary {
   district: string | null;
@@ -113,4 +117,6 @@ export interface ClientDirectoryBundle {
 export interface ClientFichaData {
   clientDetail: ClientDetail;
   segment: ResolvedClientSegment | null;
+  orders?: ClientHistoryOrderItem[];
+  quotes?: ClientHistoryQuoteItem[];
 }

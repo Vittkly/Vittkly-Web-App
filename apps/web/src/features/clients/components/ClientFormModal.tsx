@@ -28,6 +28,10 @@ import {
 } from "../actions/clients.actions";
 import { updateClientManualSegmentAction } from "../actions/client-profile.actions";
 import type {
+  ClientHistoryOrderItem,
+  ClientHistoryQuoteItem,
+} from "../services/clients-profile.repository";
+import type {
   ClientDetail,
   ClientDuplicateMatch,
   ClientListItem,
@@ -42,6 +46,7 @@ import {
   loadClientDraft,
   saveClientDraft,
 } from "../utils/client-format";
+import { formatShortDateEsPe } from "../utils/client-format.utils";
 import { ClientAddressesSection } from "./ClientAddressesSection";
 import { ClientAuditLine } from "./ClientAuditLine";
 import { ClientContactsSection } from "./ClientContactsSection";
@@ -57,8 +62,93 @@ export interface ClientFormModalProps {
   client?: ClientDetail | ClientListItem | null;
   segmentThresholds?: ClientSegmentThresholds;
   initialSegment?: ResolvedClientSegment | null;
+  orders?: ClientHistoryOrderItem[];
+  quotes?: ClientHistoryQuoteItem[];
   readOnly?: boolean;
   onSaved?: (result: ClientSaveResult) => void;
+}
+
+interface UnifiedHistoryRow {
+  id: string;
+  kind: "order" | "quote";
+  codigo: string;
+  titulo: string;
+  estado: string;
+  dateIso: string;
+  amount: number;
+  moneda: string;
+}
+
+function formatHistoryAmount(amount: number, moneda: string): string {
+  const prefix = moneda === "USD" ? "$ " : "S/ ";
+  return `${prefix}${amount.toLocaleString("es-PE", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+function getHistoryStatusClass(estado: string): string {
+  const normalized = estado.toLowerCase();
+  if (
+    normalized === "completada" ||
+    normalized === "pagada" ||
+    normalized === "aprobada" ||
+    normalized === "convertida"
+  ) {
+    return "border-success/30 bg-success-soft text-success-ink";
+  }
+  if (
+    normalized === "cancelada" ||
+    normalized === "rechazada" ||
+    normalized === "vencida"
+  ) {
+    return "border-danger/30 bg-danger-soft text-danger-ink";
+  }
+  if (
+    normalized === "en_progreso" ||
+    normalized === "en_camino" ||
+    normalized === "pendiente" ||
+    normalized === "enviada"
+  ) {
+    return "border-warning/30 bg-warning-soft text-warning-ink";
+  }
+  return "border-line bg-surface-raised text-ink-muted";
+}
+
+function buildUnifiedHistory(
+  orders: ReadonlyArray<ClientHistoryOrderItem>,
+  quotes: ReadonlyArray<ClientHistoryQuoteItem>,
+): UnifiedHistoryRow[] {
+  const items: UnifiedHistoryRow[] = [
+    ...orders.map((o) => ({
+      id: `order-${o.id}`,
+      kind: "order" as const,
+      codigo: o.codigo,
+      titulo: o.titulo || "Orden de trabajo",
+      estado: o.estado,
+      dateIso: o.completadoEn || o.fechaProgramada,
+      amount: o.montoTotal,
+      moneda: o.moneda,
+    })),
+    ...quotes.map((q) => ({
+      id: `quote-${q.id}`,
+      kind: "quote" as const,
+      codigo: q.codigo,
+      titulo: q.titulo || "Cotización",
+      estado: q.estado,
+      dateIso: q.fechaEmision,
+      amount: q.total,
+      moneda: q.moneda,
+    })),
+  ];
+
+  return items.sort((a, b) => {
+    const msA = new Date(a.dateIso).getTime();
+    const msB = new Date(b.dateIso).getTime();
+    const safeA = Number.isNaN(msA) ? 0 : msA;
+    const safeB = Number.isNaN(msB) ? 0 : msB;
+    return safeB - safeA;
+  });
 }
 
 const NETWORK_ERROR_MESSAGE =
@@ -78,6 +168,8 @@ function ClientFormModalInner({
   client,
   segmentThresholds,
   initialSegment,
+  orders = [],
+  quotes = [],
   readOnly = false,
   onSaved,
 }: ClientFormModalProps) {
@@ -392,6 +484,7 @@ function ClientFormModalInner({
   };
 
   const liveName = buildClientDisplayName(values);
+  const historyItems = isEditing ? buildUnifiedHistory(orders, quotes) : [];
   const modalTitle = isEditing
     ? liveName || client?.nombre_completo || "Cliente"
     : liveName || "Nuevo cliente";
@@ -573,6 +666,57 @@ function ClientFormModalInner({
           onNotasChange={(val) => handleFieldChange("notas", val)}
           registerFieldRef={registerFieldRef}
         />
+
+        {isEditing && (
+          <section
+            aria-label="Cotizaciones y órdenes"
+            className="border-line mt-4 space-y-3 border-t pt-4"
+          >
+            <h3 className="text-ink text-sm font-bold tabular-nums">
+              Cotizaciones y órdenes ({historyItems.length})
+            </h3>
+
+            {historyItems.length === 0 ? (
+              <p className="border-line bg-surface-sunken text-ink-muted rounded-lg border px-3 py-3 text-xs">
+                Todavía no hay cotizaciones ni órdenes registradas.
+              </p>
+            ) : (
+              <ul className="space-y-2">
+                {historyItems.map((item) => (
+                  <li
+                    key={item.id}
+                    className="bg-surface-sunken border-line flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2.5"
+                  >
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-primary-ink font-mono text-xs font-bold">
+                          {item.codigo}
+                        </span>
+                        <span
+                          className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold capitalize ${getHistoryStatusClass(item.estado)}`}
+                        >
+                          {item.estado.replace(/_/g, " ")}
+                        </span>
+                      </div>
+                      <p className="text-ink-muted truncate text-xs">
+                        <span className="tabular-nums">
+                          {formatShortDateEsPe(item.dateIso)}
+                        </span>
+                        {" · "}
+                        <span className="text-ink font-medium">
+                          {item.titulo}
+                        </span>
+                      </p>
+                    </div>
+                    <span className="text-ink shrink-0 font-mono text-xs font-bold tabular-nums">
+                      {formatHistoryAmount(item.amount, item.moneda)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
       </form>
     </ResponsiveModal>
   );

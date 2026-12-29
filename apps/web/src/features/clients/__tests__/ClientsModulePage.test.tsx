@@ -180,6 +180,30 @@ describe("ClientsModulePage", () => {
           automaticLabel: "VIP",
           automaticColor: "#F2A93B",
         },
+        orders: [
+          {
+            id: "ot-1",
+            codigo: "OT-001",
+            titulo: "Limpieza de cisterna",
+            estado: "completada",
+            fechaProgramada: "2026-12-20T12:00:00.000Z",
+            completadoEn: "2026-12-20T16:00:00.000Z",
+            montoTotal: 450,
+            moneda: "PEN",
+            distrito: "Miraflores",
+          },
+        ],
+        quotes: [
+          {
+            id: "cot-1",
+            codigo: "COT-010",
+            titulo: "Mantenimiento preventivo",
+            estado: "enviada",
+            fechaEmision: "2026-12-18T12:00:00.000Z",
+            total: 320,
+            moneda: "PEN",
+          },
+        ],
       },
     });
   });
@@ -353,14 +377,13 @@ describe("ClientsModulePage", () => {
     }
   });
 
-  it("links client name and Ficha to /dashboard/clientes/[id] preserving active filters (VIT-108) and opens modal on initialClientId", async () => {
+  it("opens ClientFormModal on clicking Ficha button (no navigation) with Segmento and Cotizaciones y órdenes (N)", async () => {
     render(
       <ClientsModulePage
         empresaId="emp-1"
         bundle={makeBundle()}
         canAccessConfig
         initialFilters={{ q: "Ana" }}
-        initialClientId="11111111-1111-4111-8111-111111111111"
         referenceNowIso="2026-12-28T12:00:00.000Z"
       />,
     );
@@ -370,11 +393,8 @@ describe("ClientsModulePage", () => {
       screen.queryByRole("button", { name: /más acciones/i }),
     ).not.toBeInTheDocument();
 
-    const fichaLinks = screen.getAllByRole("link", { name: "Ficha" });
-    expect(fichaLinks[0]).toHaveAttribute(
-      "href",
-      "/dashboard/clientes/11111111-1111-4111-8111-111111111111?from=%2Fdashboard%2Fclientes%3Fq%3DAna",
-    );
+    const fichaButtons = screen.getAllByRole("button", { name: "Ficha" });
+    fireEvent.click(fichaButtons[0]!);
 
     await waitFor(() => {
       expect(mockGetClientFichaDataAction).toHaveBeenCalledWith(
@@ -383,8 +403,16 @@ describe("ClientsModulePage", () => {
       expect(screen.getByRole("dialog")).toBeInTheDocument();
     });
 
-    expect(screen.getByLabelText("Segmento")).toBeInTheDocument();
-    expect(screen.getByLabelText(/Nombres/i)).toHaveValue("Ana");
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByLabelText("Segmento")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText(/Nombres/i)).toHaveValue("Ana");
+    expect(
+      within(dialog).getByText("Cotizaciones y órdenes (2)"),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText("OT-001")).toBeInTheDocument();
+    expect(within(dialog).getByText("COT-010")).toBeInTheDocument();
+    expect(within(dialog).getByText(/450\.00/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/320\.00/)).toBeInTheDocument();
   });
 
   it("opens ClientImportModal from the Importar Excel button", () => {

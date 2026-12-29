@@ -11,6 +11,7 @@ import {
   findClientsByPhoneDigits,
   getClientDetail,
   getClientEffectiveSegment,
+  getClientHistoryById,
   getClientsConfig,
   updateClientInDb,
 } from "../services/clients.repository";
@@ -160,9 +161,10 @@ export async function getClientFichaDataAction(clienteId: string): Promise<
     };
   }
 
-  const [clientDetail, segment] = await Promise.all([
+  const [clientDetail, segment, history] = await Promise.all([
     getClientDetail(active.id, clienteId),
     getClientEffectiveSegment(active.id, clienteId),
+    getClientHistoryById(active.id, clienteId),
   ]);
 
   if (!clientDetail) {
@@ -171,6 +173,11 @@ export async function getClientFichaDataAction(clienteId: string): Promise<
 
   return {
     ok: true,
-    data: { clientDetail, segment },
+    data: {
+      clientDetail,
+      segment,
+      orders: history.orders,
+      quotes: history.quotes,
+    },
   };
 }

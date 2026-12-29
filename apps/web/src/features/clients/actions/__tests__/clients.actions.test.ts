@@ -12,6 +12,7 @@ const mockCreateClientInDb = vi.fn();
 const mockUpdateClientInDb = vi.fn();
 const mockGetClientDetail = vi.fn();
 const mockGetClientEffectiveSegment = vi.fn();
+const mockGetClientHistoryById = vi.fn();
 
 vi.mock("next/cache", () => ({
   revalidatePath: (...args: unknown[]) => mockRevalidatePath(...args),
@@ -38,6 +39,8 @@ vi.mock("../../services/clients.repository", () => ({
   getClientDetail: (...args: unknown[]) => mockGetClientDetail(...args),
   getClientEffectiveSegment: (...args: unknown[]) =>
     mockGetClientEffectiveSegment(...args),
+  getClientHistoryById: (...args: unknown[]) =>
+    mockGetClientHistoryById(...args),
 }));
 
 import {
@@ -407,6 +410,10 @@ describe("clients.actions (VIT-106)", () => {
       });
       mockGetClientDetail.mockResolvedValueOnce(null);
       mockGetClientEffectiveSegment.mockResolvedValueOnce(null);
+      mockGetClientHistoryById.mockResolvedValueOnce({
+        orders: [],
+        quotes: [],
+      });
 
       const res = await getClientFichaDataAction(VALID_CLIENT_ID);
       expect(res).toEqual({
@@ -421,22 +428,29 @@ describe("clients.actions (VIT-106)", () => {
         "emp-1",
         VALID_CLIENT_ID,
       );
+      expect(mockGetClientHistoryById).toHaveBeenCalledWith(
+        "emp-1",
+        VALID_CLIENT_ID,
+      );
     });
 
-    it("devuelve detalle y segmento cuando el usuario tiene acceso (módulo clientes o config)", async () => {
+    it("devuelve detalle, segmento e historial cuando el usuario tiene acceso (módulo clientes o config)", async () => {
       mockGetDashboardContext.mockResolvedValueOnce({
         allowedModules: [],
         canAccessConfig: true,
       });
       const detail = { id: VALID_CLIENT_ID, empresa_id: "emp-1" };
       const segment = { key: "vip", label: "VIP", color: "#F2A93B" };
+      const orders = [{ id: "ot-1", codigo: "OT-001" }];
+      const quotes = [{ id: "cot-1", codigo: "COT-001" }];
       mockGetClientDetail.mockResolvedValueOnce(detail);
       mockGetClientEffectiveSegment.mockResolvedValueOnce(segment);
+      mockGetClientHistoryById.mockResolvedValueOnce({ orders, quotes });
 
       const res = await getClientFichaDataAction(VALID_CLIENT_ID);
       expect(res).toEqual({
         ok: true,
-        data: { clientDetail: detail, segment },
+        data: { clientDetail: detail, segment, orders, quotes },
       });
     });
   });

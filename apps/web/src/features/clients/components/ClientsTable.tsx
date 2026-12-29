@@ -19,7 +19,6 @@ export interface ClientsTableProps {
   onToggleSelect: (id: string) => void;
   onToggleSelectAll: () => void;
   onOpenFicha: (id: string) => void;
-  getClientProfileHref?: (id: string) => string;
   referenceDate: Date;
 }
 
@@ -33,7 +32,6 @@ export function ClientsTable({
   onToggleSelect,
   onToggleSelectAll,
   onOpenFicha,
-  getClientProfileHref,
   referenceDate,
 }: ClientsTableProps) {
   return (
@@ -55,11 +53,6 @@ export function ClientsTable({
               isSelected={selectedIds.has(client.id)}
               onToggleSelect={onToggleSelect}
               onOpenFicha={onOpenFicha}
-              profileHref={
-                getClientProfileHref
-                  ? getClientProfileHref(client.id)
-                  : `/dashboard/clientes/${client.id}`
-              }
               referenceDate={referenceDate}
             />
           ))}
