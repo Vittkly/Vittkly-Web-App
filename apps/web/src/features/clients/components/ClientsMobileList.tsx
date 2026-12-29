@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import { MapPin, Phone } from "lucide-react";
 import { buildGoogleMapsUrl, buildTelHref } from "@vittkly/shared";
 import type { ClientDirectoryRow } from "../types/client-directory.types";
@@ -15,7 +16,8 @@ export interface ClientsMobileListProps {
   clients: ReadonlyArray<ClientDirectoryRow>;
   selectedIds: ReadonlySet<string>;
   onToggleSelect: (id: string) => void;
-  onOpenFicha: (id: string) => void;
+  onOpenFicha?: (id: string) => void;
+  getClientProfileHref?: (id: string) => string;
   referenceDate: Date;
 }
 
@@ -23,13 +25,16 @@ export function ClientsMobileList({
   clients,
   selectedIds,
   onToggleSelect,
-  onOpenFicha,
+  getClientProfileHref,
   referenceDate,
 }: ClientsMobileListProps) {
   return (
     <ul className="flex flex-col gap-3 md:hidden">
       {clients.map((client) => {
         const isSelected = selectedIds.has(client.id);
+        const profileHref = getClientProfileHref
+          ? getClientProfileHref(client.id)
+          : `/dashboard/clientes/${client.id}`;
         const telHref = buildTelHref(client.phone);
         const mapsUrl = buildGoogleMapsUrl({
           direccion: client.location.address,
@@ -54,13 +59,12 @@ export function ClientsMobileList({
             {/* Cabecera: nombre a la izquierda, badge + checkbox separados a la derecha */}
             <div className="flex items-start justify-between gap-2.5">
               <div className="min-w-0 flex-1">
-                <button
-                  type="button"
-                  onClick={() => onOpenFicha(client.id)}
-                  className="text-ink hover:text-primary-ink focus-visible:outline-focus cursor-pointer rounded-sm text-left text-sm leading-snug font-bold break-words focus-visible:outline-2"
+                <Link
+                  href={profileHref}
+                  className="text-ink hover:text-primary-ink focus-visible:outline-focus inline-block cursor-pointer rounded-sm text-left text-sm leading-snug font-bold break-words focus-visible:outline-2"
                 >
                   {client.fullName}
-                </button>
+                </Link>
                 <div className="text-ink-muted mt-1 flex flex-wrap items-center gap-1.5 text-xs">
                   <span className="font-mono tabular-nums">
                     {client.documentNumber
@@ -191,13 +195,12 @@ export function ClientsMobileList({
 
             {/* Acciones inferiores: Ficha, Cotizar, Mapa y Llamar */}
             <div className="border-line mt-3.5 flex items-center gap-2 border-t pt-3">
-              <button
-                type="button"
-                onClick={() => onOpenFicha(client.id)}
+              <Link
+                href={profileHref}
                 className="border-line bg-surface-raised text-ink hover:bg-surface-sunken hover:border-primary/40 focus-visible:outline-focus inline-flex min-h-11 cursor-pointer items-center justify-center rounded-[10px] border px-4 text-xs font-bold transition-colors focus-visible:outline-2"
               >
                 Ficha
-              </button>
+              </Link>
 
               <button
                 type="button"

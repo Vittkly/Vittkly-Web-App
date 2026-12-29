@@ -353,12 +353,14 @@ describe("ClientsModulePage", () => {
     }
   });
 
-  it("opens ClientFormModal with loaded data and Segmento selector when clicking Ficha or client name (no ⋮ menu)", async () => {
+  it("links client name and Ficha to /dashboard/clientes/[id] preserving active filters (VIT-108) and opens modal on initialClientId", async () => {
     render(
       <ClientsModulePage
         empresaId="emp-1"
         bundle={makeBundle()}
         canAccessConfig
+        initialFilters={{ q: "Ana" }}
+        initialClientId="11111111-1111-4111-8111-111111111111"
         referenceNowIso="2026-12-28T12:00:00.000Z"
       />,
     );
@@ -368,8 +370,11 @@ describe("ClientsModulePage", () => {
       screen.queryByRole("button", { name: /más acciones/i }),
     ).not.toBeInTheDocument();
 
-    const fichaButtons = screen.getAllByRole("button", { name: "Ficha" });
-    fireEvent.click(fichaButtons[0]);
+    const fichaLinks = screen.getAllByRole("link", { name: "Ficha" });
+    expect(fichaLinks[0]).toHaveAttribute(
+      "href",
+      "/dashboard/clientes/11111111-1111-4111-8111-111111111111?from=%2Fdashboard%2Fclientes%3Fq%3DAna",
+    );
 
     await waitFor(() => {
       expect(mockGetClientFichaDataAction).toHaveBeenCalledWith(

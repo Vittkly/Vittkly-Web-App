@@ -77,7 +77,7 @@ export default async function SettingsSectionPage({
   if (isClientSettingsSection) {
     const clientSettingsBundle = await getClientSettingsBundle(active.id);
     return (
-      <div className="flex flex-1 flex-col p-4 sm:p-6 lg:p-7">
+      <div className="flex w-full flex-1 flex-col p-4 sm:p-5 lg:p-6">
         <ClientSettingsView
           initialBundle={clientSettingsBundle}
           companyName={active.name}

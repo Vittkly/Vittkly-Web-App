@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import { MapPin } from "lucide-react";
 import { buildGoogleMapsUrl, buildTelHref } from "@vittkly/shared";
 import type { ClientDirectoryRow } from "../types/client-directory.types";
@@ -15,7 +16,8 @@ export interface ClientsTableRowProps {
   client: ClientDirectoryRow;
   isSelected: boolean;
   onToggleSelect: (id: string) => void;
-  onOpenFicha: (id: string) => void;
+  onOpenFicha?: (id: string) => void;
+  profileHref: string;
   referenceDate: Date;
 }
 
@@ -23,7 +25,7 @@ export const ClientsTableRow = React.memo(function ClientsTableRow({
   client,
   isSelected,
   onToggleSelect,
-  onOpenFicha,
+  profileHref,
   referenceDate,
 }: ClientsTableRowProps) {
   const relativeDays = formatRelativeDaysLabel(
@@ -62,13 +64,12 @@ export const ClientsTableRow = React.memo(function ClientsTableRow({
       <td className="min-w-64 px-3 py-3 align-middle">
         <div className="flex flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => onOpenFicha(client.id)}
+            <Link
+              href={profileHref}
               className="text-ink hover:text-primary-ink focus-visible:outline-focus cursor-pointer rounded-sm text-left text-sm font-semibold transition-colors focus-visible:outline-2"
             >
               {client.fullName}
-            </button>
+            </Link>
             <ClientSegmentBadge segment={client.segment} />
           </div>
           <div className="text-ink-muted flex flex-wrap items-center gap-1.5 text-xs">
@@ -208,13 +209,12 @@ export const ClientsTableRow = React.memo(function ClientsTableRow({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-end gap-1.5">
-          <button
-            type="button"
-            onClick={() => onOpenFicha(client.id)}
+          <Link
+            href={profileHref}
             className="border-line bg-surface-raised text-ink hover:bg-surface-sunken hover:border-primary/40 hover:text-primary-ink focus-visible:outline-focus inline-flex h-8 cursor-pointer items-center rounded-[10px] border px-3 text-[13px] font-bold transition-colors focus-visible:outline-2"
           >
             Ficha
-          </button>
+          </Link>
 
           <button
             type="button"

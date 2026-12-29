@@ -257,7 +257,7 @@ export function ClientSettingsView({ initialBundle }: ClientSettingsViewProps) {
   const seg = bundle.settings.umbrales_segmentos;
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 pb-12">
+    <div className="flex w-full max-w-none flex-col gap-4 pb-12">
       {feedbackBanner && (
         <div
           role="status"
@@ -286,7 +286,7 @@ export function ClientSettingsView({ initialBundle }: ClientSettingsViewProps) {
         </div>
       )}
 
-      <section className="border-line bg-surface-raised rounded-lg border px-5 py-5 sm:px-7 sm:py-6">
+      <section className="border-line bg-surface-raised shadow-1 w-full rounded-[14px] border px-5 py-5 sm:px-6 sm:py-6">
         {/* Cabecera estilo Central */}
         <div className="pb-3">
           <div className="flex items-center gap-2">
