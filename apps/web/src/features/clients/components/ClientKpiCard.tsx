@@ -16,18 +16,18 @@ export function ClientKpiCard({
   accent = "default",
 }: ClientKpiCardProps) {
   return (
-    <article className="border-line bg-surface-raised hover:border-line-strong flex min-w-0 flex-col justify-between rounded-xl border p-4 transition-colors">
-      <p className="text-ink-muted text-xs font-semibold tracking-wider uppercase">
+    <article className="border-line bg-surface-sunken flex min-w-0 flex-col justify-between gap-0.5 rounded-xl border px-3.5 py-3">
+      <p className="text-ink-muted text-[11px] font-bold tracking-[0.04em] uppercase">
         {label}
       </p>
       <p
-        className={`mt-1.5 text-2xl leading-tight font-bold tracking-tight tabular-nums ${
+        className={`mt-0.5 text-xl leading-[1.1] font-bold tracking-tight break-words tabular-nums sm:text-[26px] ${
           accent === "positive" ? "text-success-ink" : "text-ink"
         }`}
       >
         {value}
       </p>
-      <p className="text-ink-muted mt-1 text-xs leading-snug">{subtitle}</p>
+      <p className="text-ink-muted mt-0.5 text-xs leading-snug">{subtitle}</p>
     </article>
   );
 }

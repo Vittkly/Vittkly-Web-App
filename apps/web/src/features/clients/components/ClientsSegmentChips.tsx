@@ -92,10 +92,10 @@ export function ClientsSegmentChips({
   onClearAll,
 }: ClientsSegmentChipsProps) {
   const chipClass = (isActive: boolean) =>
-    `focus-visible:outline-focus inline-flex min-h-11 sm:min-h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 ${
+    `focus-visible:outline-focus inline-flex min-h-11 sm:min-h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 ${
       isActive
-        ? "border-primary bg-primary text-on-primary font-bold"
-        : "border-line bg-surface-sunken text-ink hover:border-line-strong hover:bg-surface-raised"
+        ? "border-primary bg-primary text-on-primary"
+        : "border-line bg-surface-sunken text-ink-muted hover:text-ink hover:border-primary/40 hover:bg-surface-raised"
     }`;
 
   const isSegmentSelected = (

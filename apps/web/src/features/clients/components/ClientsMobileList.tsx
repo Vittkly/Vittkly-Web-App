@@ -4,7 +4,11 @@ import React from "react";
 import { MapPin, Phone } from "lucide-react";
 import { buildGoogleMapsUrl, buildTelHref } from "@vittkly/shared";
 import type { ClientDirectoryRow } from "../types/client-directory.types";
-import { formatPenCurrency } from "../utils/client-format.utils";
+import {
+  formatPenCurrency,
+  formatRelativeDaysLabel,
+  formatShortDateEsPe,
+} from "../utils/client-format.utils";
 import { ClientSegmentBadge } from "./ClientSegmentBadge";
 
 export interface ClientsMobileListProps {
@@ -12,6 +16,7 @@ export interface ClientsMobileListProps {
   selectedIds: ReadonlySet<string>;
   onToggleSelect: (id: string) => void;
   onOpenFicha: (id: string) => void;
+  referenceDate: Date;
 }
 
 export function ClientsMobileList({
@@ -19,135 +24,211 @@ export function ClientsMobileList({
   selectedIds,
   onToggleSelect,
   onOpenFicha,
+  referenceDate,
 }: ClientsMobileListProps) {
   return (
     <ul className="flex flex-col gap-3 md:hidden">
       {clients.map((client) => {
         const isSelected = selectedIds.has(client.id);
+        const telHref = buildTelHref(client.phone);
         const mapsUrl = buildGoogleMapsUrl({
           direccion: client.location.address,
           distrito: client.location.district,
           latitud: client.location.lat,
           longitud: client.location.lng,
         });
-        const locationLabel = [
-          client.location.district,
-          client.location.address,
-        ]
-          .filter(Boolean)
-          .join(" · ");
+        const relativeDays = formatRelativeDaysLabel(
+          client.metrics.lastServiceDate,
+          referenceDate,
+        );
+
         return (
           <li
             key={client.id}
             className={`rounded-xl border p-3.5 transition-colors ${
               isSelected
-                ? "border-primary bg-primary-soft/50"
-                : "border-line bg-surface"
+                ? "border-primary bg-primary-soft/40"
+                : "border-line bg-surface-raised"
             }`}
           >
-            <div className="flex items-start gap-3">
-              <label className="flex min-h-11 min-w-8 shrink-0 cursor-pointer items-start justify-center pt-1">
-                <input
-                  type="checkbox"
-                  checked={isSelected}
-                  onChange={() => onToggleSelect(client.id)}
-                  aria-label={`Seleccionar a ${client.fullName}`}
-                  className="accent-primary focus-visible:outline-focus h-5 w-5 rounded focus-visible:outline-2"
-                />
-              </label>
-
+            {/* Cabecera: nombre a la izquierda, badge + checkbox separados a la derecha */}
+            <div className="flex items-start justify-between gap-2.5">
               <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => onOpenFicha(client.id)}
-                    className="text-ink hover:text-primary-ink min-h-6 cursor-pointer text-left text-sm font-bold break-words"
-                  >
-                    {client.fullName}
-                  </button>
-                  <ClientSegmentBadge segment={client.segment} />
-                </div>
-
-                <p className="text-ink-muted mt-0.5 font-mono text-xs tabular-nums">
-                  {client.documentNumber
-                    ? `${client.documentType || "Doc"}: ${client.documentNumber}`
-                    : "Sin DNI/RUC"}
-                  {client.originLabel ? ` · ${client.originLabel}` : ""}
-                </p>
-
-                <div className="mt-2 flex flex-col gap-1 text-xs">
-                  {client.phone ? (
-                    <a
-                      href={buildTelHref(client.phone) ?? undefined}
-                      className="text-primary-ink inline-flex min-h-11 items-center gap-1.5 font-mono font-semibold tabular-nums"
-                    >
-                      <Phone
-                        className="h-3.5 w-3.5 shrink-0"
-                        aria-hidden="true"
-                      />
-                      <span>{client.phone}</span>
-                    </a>
-                  ) : (
-                    <span className="text-ink-muted">Sin teléfono</span>
+                <button
+                  type="button"
+                  onClick={() => onOpenFicha(client.id)}
+                  className="text-ink hover:text-primary-ink focus-visible:outline-focus cursor-pointer rounded-sm text-left text-sm leading-snug font-bold break-words focus-visible:outline-2"
+                >
+                  {client.fullName}
+                </button>
+                <div className="text-ink-muted mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+                  <span className="font-mono tabular-nums">
+                    {client.documentNumber
+                      ? `${client.documentType || "Doc"}: ${client.documentNumber}`
+                      : "Sin DNI/RUC"}
+                  </span>
+                  {client.originLabel && (
+                    <span className="border-line bg-surface-sunken text-ink-muted rounded-full border px-2 py-0.5 text-[11px] font-semibold">
+                      {client.originLabel}
+                    </span>
                   )}
-
-                  {(client.location.district || client.location.address) &&
-                    (mapsUrl ? (
-                      <a
-                        href={mapsUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label={`Abrir ubicación de ${client.fullName} en Google Maps`}
-                        className="text-ink-muted hover:text-primary-ink focus-visible:outline-focus inline-flex min-h-11 items-center gap-1.5 rounded-sm transition-colors hover:underline focus-visible:outline-2"
-                      >
-                        <MapPin
-                          className="h-3.5 w-3.5 shrink-0"
-                          aria-hidden="true"
-                        />
-                        <span className="break-words">{locationLabel}</span>
-                      </a>
-                    ) : (
-                      <p className="text-ink-muted inline-flex items-start gap-1.5">
-                        <MapPin
-                          className="mt-0.5 h-3.5 w-3.5 shrink-0"
-                          aria-hidden="true"
-                        />
-                        <span className="break-words">{locationLabel}</span>
-                      </p>
-                    ))}
-                </div>
-
-                <div className="border-line mt-2.5 flex items-center justify-between gap-2 border-t pt-2.5 text-xs">
-                  <span className="text-ink-muted tabular-nums">
-                    Cotiz.:{" "}
-                    <strong className="text-ink font-semibold">
-                      {client.metrics.quotesCount}
-                    </strong>
-                  </span>
-                  <span className="text-ink font-mono font-semibold tabular-nums">
-                    {formatPenCurrency(client.metrics.totalPurchasedAmount)}
-                  </span>
-                </div>
-
-                <div className="mt-3 flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => onOpenFicha(client.id)}
-                    className="border-line bg-surface-raised text-ink hover:border-primary/60 inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-lg border px-3 text-xs font-semibold"
-                  >
-                    Ficha
-                  </button>
-
-                  <button
-                    type="button"
-                    aria-disabled="true"
-                    title="Módulo de cotizaciones disponible próximamente"
-                    className="bg-primary/20 text-ink-muted inline-flex min-h-11 flex-1 cursor-not-allowed items-center justify-center rounded-lg px-3 text-xs font-semibold opacity-75"
-                  >
-                    Cotizar
-                  </button>
                 </div>
               </div>
+
+              <div className="flex shrink-0 items-center gap-2">
+                <ClientSegmentBadge segment={client.segment} />
+                <label className="flex h-7 w-7 cursor-pointer items-center justify-center">
+                  <input
+                    type="checkbox"
+                    checked={isSelected}
+                    onChange={() => onToggleSelect(client.id)}
+                    aria-label={`Seleccionar a ${client.fullName}`}
+                    className="accent-primary focus-visible:outline-focus h-4 w-4 cursor-pointer rounded focus-visible:outline-2"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* Grilla de 2 columnas fiel al artefacto móvil */}
+            <div className="mt-3.5 grid grid-cols-2 gap-x-3 gap-y-3 text-xs">
+              {/* CONTACTO */}
+              <div className="min-w-0">
+                <p className="text-ink-muted text-[11px] font-semibold tracking-wider uppercase">
+                  Contacto
+                </p>
+                {client.phone ? (
+                  <div className="mt-1 flex flex-col gap-0.5">
+                    {telHref ? (
+                      <a
+                        href={telHref}
+                        className="text-primary-ink inline-flex items-center gap-1 font-mono font-semibold tabular-nums hover:underline"
+                      >
+                        <span>{client.phone}</span>
+                      </a>
+                    ) : (
+                      <span className="text-ink font-mono font-semibold tabular-nums">
+                        {client.phone}
+                      </span>
+                    )}
+                    {client.email && (
+                      <span className="text-ink-muted truncate">
+                        {client.email}
+                      </span>
+                    )}
+                  </div>
+                ) : client.email ? (
+                  <p className="text-ink mt-1 truncate">{client.email}</p>
+                ) : (
+                  <p className="text-ink-muted mt-1">Sin teléfono</p>
+                )}
+              </div>
+
+              {/* UBICACIÓN */}
+              <div className="min-w-0">
+                <p className="text-ink-muted text-[11px] font-semibold tracking-wider uppercase">
+                  Ubicación
+                </p>
+                {client.location.district || client.location.address ? (
+                  <div className="mt-1 flex flex-col gap-0.5">
+                    {client.location.district && (
+                      <span className="text-ink leading-snug font-semibold break-words">
+                        {client.location.district}
+                      </span>
+                    )}
+                    {client.location.address && (
+                      <span className="text-ink-muted line-clamp-3 leading-snug break-words">
+                        {client.location.address}
+                      </span>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-ink-muted mt-1">Sin ubicación</p>
+                )}
+              </div>
+
+              {/* COTIZACIONES */}
+              <div className="min-w-0">
+                <p className="text-ink-muted text-[11px] font-semibold tracking-wider uppercase">
+                  Cotizaciones
+                </p>
+                <p className="text-ink mt-1 font-mono font-bold tabular-nums">
+                  {client.metrics.quotesCount}
+                </p>
+                <p className="text-ink-muted tabular-nums">
+                  {client.metrics.soldQuotesCount} vendida(s)
+                </p>
+              </div>
+
+              {/* COMPRADO */}
+              <div className="min-w-0">
+                <p className="text-ink-muted text-[11px] font-semibold tracking-wider uppercase">
+                  Comprado
+                </p>
+                <p className="text-ink mt-1 font-mono font-bold whitespace-nowrap tabular-nums">
+                  {formatPenCurrency(client.metrics.totalPurchasedAmount)}
+                </p>
+              </div>
+
+              {/* ÚLTIMO SERVICIO */}
+              <div className="col-span-2 min-w-0">
+                <p className="text-ink-muted text-[11px] font-semibold tracking-wider uppercase">
+                  Último servicio
+                </p>
+                {client.metrics.lastServiceDate ? (
+                  <div className="mt-1 flex flex-wrap items-baseline gap-x-2">
+                    <span className="text-ink font-semibold tabular-nums">
+                      {formatShortDateEsPe(client.metrics.lastServiceDate)}
+                    </span>
+                    {relativeDays && (
+                      <span className="text-ink-muted">{relativeDays}</span>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-ink-muted mt-1">Sin servicios</p>
+                )}
+              </div>
+            </div>
+
+            {/* Acciones inferiores: Ficha, Cotizar, Mapa y Llamar */}
+            <div className="border-line mt-3.5 flex items-center gap-2 border-t pt-3">
+              <button
+                type="button"
+                onClick={() => onOpenFicha(client.id)}
+                className="border-line bg-surface-raised text-ink hover:bg-surface-sunken hover:border-primary/40 focus-visible:outline-focus inline-flex min-h-11 cursor-pointer items-center justify-center rounded-[10px] border px-4 text-xs font-bold transition-colors focus-visible:outline-2"
+              >
+                Ficha
+              </button>
+
+              <button
+                type="button"
+                aria-disabled="true"
+                title="Módulo de cotizaciones disponible próximamente"
+                className="border-line/60 bg-surface-sunken text-ink-muted inline-flex min-h-11 cursor-not-allowed items-center justify-center rounded-[10px] border px-4 text-xs font-bold opacity-65"
+              >
+                Cotizar
+              </button>
+
+              {mapsUrl && (
+                <a
+                  href={mapsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`Abrir ubicación de ${client.fullName} en Google Maps`}
+                  className="border-line bg-surface-raised text-ink hover:bg-surface-sunken hover:border-primary/40 hover:text-primary-ink focus-visible:outline-focus inline-flex min-h-11 min-w-11 items-center justify-center rounded-[10px] border transition-colors focus-visible:outline-2"
+                >
+                  <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
+                </a>
+              )}
+
+              {telHref && (
+                <a
+                  href={telHref}
+                  aria-label={`Llamar a ${client.fullName}`}
+                  className="border-line bg-surface-raised text-primary-ink hover:bg-surface-sunken hover:border-primary/40 focus-visible:outline-focus inline-flex min-h-11 min-w-11 items-center justify-center rounded-[10px] border transition-colors focus-visible:outline-2"
+                >
+                  <Phone className="h-4 w-4 shrink-0" aria-hidden="true" />
+                </a>
+              )}
             </div>
           </li>
         );

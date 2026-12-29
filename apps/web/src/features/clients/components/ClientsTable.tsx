@@ -35,7 +35,7 @@ export function ClientsTable({
   referenceDate,
 }: ClientsTableProps) {
   return (
-    <div className="border-line hidden overflow-x-auto rounded-xl border md:block">
+    <div className="border-line hidden overflow-x-auto rounded-[10px] border md:block">
       <table className="w-full border-collapse text-left">
         <ClientsTableHeader
           sortState={sortState}

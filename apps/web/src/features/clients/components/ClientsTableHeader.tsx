@@ -35,8 +35,8 @@ export function ClientsTableHeader({
 
   return (
     <thead>
-      <tr className="border-line bg-surface-sunken/70 border-b">
-        <th scope="col" className="w-11 px-3 py-3 text-center">
+      <tr className="border-line bg-surface-sunken border-b">
+        <th scope="col" className="w-10 px-2 py-2.5 text-center">
           <input
             ref={masterCheckboxRef}
             type="checkbox"
@@ -63,7 +63,7 @@ export function ClientsTableHeader({
               key={col.key}
               scope="col"
               aria-sort={ariaSort}
-              className={`px-3 py-3 text-xs font-semibold tracking-wider uppercase ${
+              className={`px-2 py-2.5 text-xs font-semibold tracking-[0.06em] uppercase ${
                 col.align === "right" ? "text-right" : "text-left"
               }`}
             >
@@ -74,19 +74,21 @@ export function ClientsTableHeader({
                   col.align === "right" ? "ml-auto" : ""
                 }`}
               >
-                <span className={isActive ? "text-ink" : ""}>{col.label}</span>
+                <span className={isActive ? "text-primary-ink" : ""}>
+                  {col.label}
+                </span>
                 <span
                   aria-hidden="true"
                   className="inline-flex flex-col leading-none"
                 >
                   <ChevronUp
                     className={`-mb-1 h-3 w-3 ${
-                      isAsc ? "text-primary-ink" : "text-ink-muted/40"
+                      isAsc ? "text-primary-ink" : "text-ink-muted/35"
                     }`}
                   />
                   <ChevronDown
                     className={`h-3 w-3 ${
-                      isDesc ? "text-primary-ink" : "text-ink-muted/40"
+                      isDesc ? "text-primary-ink" : "text-ink-muted/35"
                     }`}
                   />
                 </span>
@@ -97,7 +99,7 @@ export function ClientsTableHeader({
 
         <th
           scope="col"
-          className="text-ink-muted px-3 py-3 text-right text-xs font-semibold tracking-wider uppercase"
+          className="text-ink-muted px-2 py-2.5 text-right text-xs font-semibold tracking-[0.06em] uppercase"
         >
           Acciones
         </th>

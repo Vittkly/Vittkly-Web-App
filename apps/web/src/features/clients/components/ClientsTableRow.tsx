@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { MapPin } from "lucide-react";
 import { buildGoogleMapsUrl, buildTelHref } from "@vittkly/shared";
 import type { ClientDirectoryRow } from "../types/client-directory.types";
 import {
@@ -39,15 +40,13 @@ export const ClientsTableRow = React.memo(function ClientsTableRow({
 
   return (
     <tr
-      className={`border-line transition-colors ${
-        isSelected
-          ? "bg-primary-soft/60 border-l-primary border-l-2"
-          : "hover:bg-surface-sunken/50"
+      className={`border-line/70 transition-colors ${
+        isSelected ? "bg-primary-soft/60" : "hover:bg-surface-sunken/50"
       } border-b last:border-b-0`}
     >
       {/* 1. Checkbox */}
       <td
-        className="w-11 px-3 py-3 text-center align-middle"
+        className="w-10 px-2 py-2.5 text-center align-middle"
         onClick={(e) => e.stopPropagation()}
       >
         <input
@@ -203,16 +202,16 @@ export const ClientsTableRow = React.memo(function ClientsTableRow({
         )}
       </td>
 
-      {/* 8. ACCIONES: solo Ficha y Cotizar (sin menú ⋮) */}
+      {/* 8. ACCIONES: Ficha, Cotizar y Mapa (fiel al artefacto) */}
       <td
-        className="min-w-36 px-3 py-3 text-right align-middle"
+        className="min-w-44 px-2 py-2.5 text-right align-middle"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-end gap-1.5">
           <button
             type="button"
             onClick={() => onOpenFicha(client.id)}
-            className="border-line bg-surface-sunken text-ink hover:border-primary/60 hover:text-primary-ink focus-visible:outline-focus inline-flex h-8 cursor-pointer items-center rounded-lg border px-3 text-xs font-semibold transition-colors focus-visible:outline-2"
+            className="border-line bg-surface-raised text-ink hover:bg-surface-sunken hover:border-primary/40 hover:text-primary-ink focus-visible:outline-focus inline-flex h-8 cursor-pointer items-center rounded-[10px] border px-3 text-[13px] font-bold transition-colors focus-visible:outline-2"
           >
             Ficha
           </button>
@@ -221,10 +220,23 @@ export const ClientsTableRow = React.memo(function ClientsTableRow({
             type="button"
             aria-disabled="true"
             title="Módulo de cotizaciones disponible próximamente"
-            className="bg-primary/20 text-ink-muted inline-flex h-8 cursor-not-allowed items-center rounded-lg px-3 text-xs font-semibold opacity-75"
+            className="border-line/60 bg-surface-sunken text-ink-muted inline-flex h-8 cursor-not-allowed items-center rounded-[10px] border px-3 text-[13px] font-bold opacity-65"
           >
             Cotizar
           </button>
+
+          {mapsUrl && (
+            <a
+              href={mapsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Ver ubicación en Google Maps"
+              aria-label={`Ver mapa de ${client.fullName}`}
+              className="border-line bg-surface-raised text-ink-muted hover:bg-surface-sunken hover:border-primary/40 hover:text-primary-ink focus-visible:outline-focus inline-flex h-8 w-8 items-center justify-center rounded-[10px] border transition-colors focus-visible:outline-2"
+            >
+              <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            </a>
+          )}
         </div>
       </td>
     </tr>

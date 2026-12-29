@@ -121,7 +121,7 @@ export function ClientsModulePage({
   );
 
   return (
-    <div className="w-full max-w-none space-y-5 px-4 py-5 pb-12 sm:px-6">
+    <div className="w-full max-w-none space-y-4 px-3.5 py-4 pb-24 sm:space-y-5 sm:px-6 sm:py-5 lg:pb-12">
       {/* Sub-navegación de vistas */}
       <ClientsViewTabs totalClients={bundle.clients.length} />
 
@@ -146,14 +146,14 @@ export function ClientsModulePage({
       {/* Tarjeta principal del directorio (full-width real) */}
       <section
         aria-label="Directorio de clientes"
-        className="border-line bg-surface-raised w-full space-y-4 rounded-2xl border p-4 sm:p-5"
+        className="border-line bg-surface-raised shadow-1 w-full space-y-3.5 rounded-[14px] border p-4 sm:px-[18px] sm:pt-[18px] sm:pb-5"
       >
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <h2 className="text-ink text-base font-bold tracking-tight">
+            <h2 className="text-ink text-base font-bold tracking-[0.01em]">
               Directorio de clientes
             </h2>
-            <p className="text-ink-muted mt-1 max-w-4xl text-xs leading-relaxed sm:text-sm">
+            <p className="text-ink-muted mt-0.5 max-w-4xl text-[13px] leading-relaxed">
               Registra a tus clientes una vez y úsalos al armar cada cotización.
               Se agregan solos al guardar una cotización o importar una
               activación. Cada cliente se clasifica en un segmento según sus
@@ -236,7 +236,7 @@ export function ClientsModulePage({
                   type="button"
                   variant="primary"
                   size="sm"
-                  className="min-h-11 rounded-xl px-4"
+                  className="min-h-11 rounded-[10px] px-4 text-sm font-bold sm:min-h-10"
                   onClick={crud.openCreateModal}
                 >
                   <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -245,7 +245,7 @@ export function ClientsModulePage({
                 <button
                   type="button"
                   onClick={() => setImportModalOpen(true)}
-                  className="border-line bg-surface-sunken text-ink hover:bg-surface-raised hover:border-line-strong focus-visible:outline-focus inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border px-4 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
+                  className="border-line bg-surface-raised text-ink hover:bg-surface-sunken hover:border-primary/40 focus-visible:outline-focus inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-[10px] border px-4 text-sm font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 sm:min-h-10"
                 >
                   <Upload className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>Importar Excel</span>
@@ -294,6 +294,7 @@ export function ClientsModulePage({
               selectedIds={selection.visibleSelectedIds}
               onToggleSelect={selection.toggleSelect}
               onOpenFicha={handleOpenFicha}
+              referenceDate={referenceDate}
             />
 
             {remainingCount > 0 && (
