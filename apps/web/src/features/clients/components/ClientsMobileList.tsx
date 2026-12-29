@@ -2,7 +2,7 @@
 
 import React from "react";
 import { MapPin, Phone } from "lucide-react";
-import { buildTelHref } from "@vittkly/shared";
+import { buildGoogleMapsUrl, buildTelHref } from "@vittkly/shared";
 import type { ClientDirectoryRow } from "../types/client-directory.types";
 import { formatPenCurrency } from "../utils/client-format.utils";
 import { ClientSegmentBadge } from "./ClientSegmentBadge";
@@ -24,6 +24,18 @@ export function ClientsMobileList({
     <ul className="flex flex-col gap-3 md:hidden">
       {clients.map((client) => {
         const isSelected = selectedIds.has(client.id);
+        const mapsUrl = buildGoogleMapsUrl({
+          direccion: client.location.address,
+          distrito: client.location.district,
+          latitud: client.location.lat,
+          longitud: client.location.lng,
+        });
+        const locationLabel = [
+          client.location.district,
+          client.location.address,
+        ]
+          .filter(Boolean)
+          .join(" · ");
         return (
           <li
             key={client.id}
@@ -79,19 +91,30 @@ export function ClientsMobileList({
                     <span className="text-ink-muted">Sin teléfono</span>
                   )}
 
-                  {(client.location.district || client.location.address) && (
-                    <p className="text-ink-muted inline-flex items-start gap-1.5">
-                      <MapPin
-                        className="mt-0.5 h-3.5 w-3.5 shrink-0"
-                        aria-hidden="true"
-                      />
-                      <span className="break-words">
-                        {[client.location.district, client.location.address]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </span>
-                    </p>
-                  )}
+                  {(client.location.district || client.location.address) &&
+                    (mapsUrl ? (
+                      <a
+                        href={mapsUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`Abrir ubicación de ${client.fullName} en Google Maps`}
+                        className="text-ink-muted hover:text-primary-ink focus-visible:outline-focus inline-flex min-h-11 items-center gap-1.5 rounded-sm transition-colors hover:underline focus-visible:outline-2"
+                      >
+                        <MapPin
+                          className="h-3.5 w-3.5 shrink-0"
+                          aria-hidden="true"
+                        />
+                        <span className="break-words">{locationLabel}</span>
+                      </a>
+                    ) : (
+                      <p className="text-ink-muted inline-flex items-start gap-1.5">
+                        <MapPin
+                          className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                          aria-hidden="true"
+                        />
+                        <span className="break-words">{locationLabel}</span>
+                      </p>
+                    ))}
                 </div>
 
                 <div className="border-line mt-2.5 flex items-center justify-between gap-2 border-t pt-2.5 text-xs">

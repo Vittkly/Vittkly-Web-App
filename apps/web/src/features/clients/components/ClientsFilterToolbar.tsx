@@ -92,6 +92,127 @@ export function ClientsFilterToolbar({
     (opt) => opt.value === sortPresetValue,
   );
 
+  const missingDataLabels: Record<string, string> = {
+    sin_telefono: "Sin teléfono",
+    sin_documento: "Sin documento",
+    sin_correo: "Sin correo",
+    sin_distrito: "Sin distrito",
+  };
+
+  const activePills: Array<{
+    key: string;
+    label: string;
+    ariaLabel: string;
+    onRemove: () => void;
+  }> = [];
+
+  const trimmedSearch = searchInput.trim();
+  if (trimmedSearch) {
+    activePills.push({
+      key: "search",
+      label: `Búsqueda: "${trimmedSearch}"`,
+      ariaLabel: "Quitar filtro búsqueda",
+      onRemove: () => onSearchChange(""),
+    });
+  }
+
+  if (advancedFilters.originCode !== "all") {
+    const originLabel =
+      availableOrigins.find((o) => o.code === advancedFilters.originCode)
+        ?.label ?? advancedFilters.originCode;
+    activePills.push({
+      key: "origin",
+      label: `Origen: ${originLabel}`,
+      ariaLabel: "Quitar filtro origen",
+      onRemove: () =>
+        onAdvancedFiltersChange({ ...advancedFilters, originCode: "all" }),
+    });
+  }
+
+  if (
+    advancedFilters.districtFilter &&
+    advancedFilters.districtFilter !== "all"
+  ) {
+    const districtLabel =
+      advancedFilters.districtFilter === "sin_distrito"
+        ? "Sin distrito"
+        : advancedFilters.districtFilter;
+    activePills.push({
+      key: "district",
+      label: `Distrito: ${districtLabel}`,
+      ariaLabel: "Quitar filtro distrito",
+      onRemove: () =>
+        onAdvancedFiltersChange({ ...advancedFilters, districtFilter: "all" }),
+    });
+  }
+
+  if (
+    advancedFilters.personTypeFilter &&
+    advancedFilters.personTypeFilter !== "all"
+  ) {
+    const typeLabel =
+      advancedFilters.personTypeFilter === "empresa"
+        ? "Empresa"
+        : "Persona natural";
+    activePills.push({
+      key: "personType",
+      label: `Tipo: ${typeLabel}`,
+      ariaLabel: "Quitar filtro tipo",
+      onRemove: () =>
+        onAdvancedFiltersChange({
+          ...advancedFilters,
+          personTypeFilter: "all",
+        }),
+    });
+  }
+
+  if (advancedFilters.phoneFilter !== "all") {
+    const phoneLabel =
+      advancedFilters.phoneFilter === "with_phone"
+        ? "Con teléfono"
+        : "Sin teléfono";
+    activePills.push({
+      key: "phone",
+      label: `Teléfono: ${phoneLabel}`,
+      ariaLabel: "Quitar filtro teléfono",
+      onRemove: () =>
+        onAdvancedFiltersChange({ ...advancedFilters, phoneFilter: "all" }),
+    });
+  }
+
+  if (advancedFilters.serviceFilter !== "all") {
+    const serviceLabel =
+      advancedFilters.serviceFilter === "with_services"
+        ? "Con servicios"
+        : "Sin servicios";
+    activePills.push({
+      key: "service",
+      label: `Servicios: ${serviceLabel}`,
+      ariaLabel: "Quitar filtro servicios",
+      onRemove: () =>
+        onAdvancedFiltersChange({ ...advancedFilters, serviceFilter: "all" }),
+    });
+  }
+
+  if (
+    advancedFilters.missingDataFilter &&
+    advancedFilters.missingDataFilter !== "all"
+  ) {
+    const missingLabel =
+      missingDataLabels[advancedFilters.missingDataFilter] ??
+      advancedFilters.missingDataFilter;
+    activePills.push({
+      key: "missingData",
+      label: `Faltante: ${missingLabel}`,
+      ariaLabel: "Quitar filtro faltante",
+      onRemove: () =>
+        onAdvancedFiltersChange({
+          ...advancedFilters,
+          missingDataFilter: "all",
+        }),
+    });
+  }
+
   return (
     <div className="w-full space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -420,6 +541,26 @@ export function ClientsFilterToolbar({
               Listo
             </button>
           </div>
+        </div>
+      )}
+
+      {activePills.length > 0 && (
+        <div
+          aria-label="Filtros activos"
+          className="flex flex-wrap items-center gap-2"
+        >
+          {activePills.map((pill) => (
+            <button
+              key={pill.key}
+              type="button"
+              onClick={pill.onRemove}
+              aria-label={pill.ariaLabel}
+              className="border-primary/30 bg-primary-soft text-primary-ink hover:border-primary/60 focus-visible:outline-focus inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
+            >
+              <span className="max-w-56 truncate">{pill.label}</span>
+              <X className="h-3 w-3 shrink-0" aria-hidden="true" />
+            </button>
+          ))}
         </div>
       )}
     </div>

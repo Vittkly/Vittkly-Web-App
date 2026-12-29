@@ -442,4 +442,182 @@ describe("ClientsModulePage", () => {
       screen.queryByRole("region", { name: "Filtros avanzados de clientes" }),
     ).not.toBeInTheDocument();
   });
+
+  it("shows both Nuevo cliente and Importar Excel buttons in empty state", () => {
+    const emptyBundle: ClientDirectoryBundle = {
+      ...makeBundle(),
+      clients: [],
+      segmentCounts: {
+        total: 0,
+        counts: {
+          vip: 0,
+          recurrente: 0,
+          nuevo: 0,
+          en_riesgo: 0,
+          prospecto: 0,
+        },
+      },
+      canEdit: true,
+    };
+
+    render(
+      <ClientsModulePage
+        empresaId="emp-1"
+        bundle={emptyBundle}
+        canAccessConfig
+        referenceNowIso="2026-12-28T12:00:00.000Z"
+      />,
+    );
+
+    expect(
+      screen.getByText("Aún no tienes clientes registrados"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("button", { name: /Nuevo cliente/i }).length,
+    ).toBeGreaterThanOrEqual(2);
+    expect(
+      screen.getAllByRole("button", { name: /Importar Excel/i }).length,
+    ).toBeGreaterThanOrEqual(2);
+  });
+
+  it("renders removable active filter pills and removes them with 1 click", () => {
+    const bundle = makeBundle();
+    bundle.clients[0]!.location.district = "Miraflores";
+    bundle.clients[1]!.location.district = "Surco";
+
+    render(
+      <ClientsModulePage
+        empresaId="emp-1"
+        bundle={bundle}
+        canAccessConfig
+        initialFilters={{ distrito: "Miraflores", origen: "whatsapp" }}
+        referenceNowIso="2026-12-28T12:00:00.000Z"
+      />,
+    );
+
+    expect(screen.getByText("1 cliente(s)")).toBeInTheDocument();
+    const removeDistrictBtn = screen.getByRole("button", {
+      name: "Quitar filtro distrito",
+    });
+    const removeOriginBtn = screen.getByRole("button", {
+      name: "Quitar filtro origen",
+    });
+    expect(removeDistrictBtn).toBeInTheDocument();
+    expect(removeOriginBtn).toBeInTheDocument();
+
+    fireEvent.click(removeDistrictBtn);
+    expect(
+      screen.queryByRole("button", { name: "Quitar filtro distrito" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Quitar filtro origen" }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(removeOriginBtn);
+    expect(screen.getByText("2 cliente(s)")).toBeInTheDocument();
+  });
+
+  it("paginates clients in chunks of 50 with Ver más button", () => {
+    const clients = Array.from({ length: 55 }, (_, i) => {
+      const idx = String(i + 1).padStart(2, "0");
+      return normalizeClientRecord({
+        id: `00000000-0000-4000-8000-0000000000${idx}`,
+        fullName: `Cliente ${idx}`,
+        documentType: "DNI",
+        documentNumber: `100000${idx}`,
+        phone: `+51 9876500${idx}`,
+        originCode: "whatsapp",
+        originLabel: "WhatsApp",
+        segment: {
+          key: "nuevo",
+          label: "Nuevo",
+          color: "#3EC49B",
+          isManual: false,
+          automaticKey: "nuevo",
+          automaticLabel: "Nuevo",
+          automaticColor: "#3EC49B",
+        },
+        metrics: {
+          quotesCount: 0,
+          soldQuotesCount: 0,
+          openQuotesCount: 0,
+          openPipelineAmount: 0,
+          totalPurchasedAmount: 0,
+          completedServicesCount: 0,
+          lastServiceDate: null,
+        },
+        createdAt: "2026-12-10T12:00:00.000Z",
+      });
+    });
+
+    const largeBundle: ClientDirectoryBundle = {
+      ...makeBundle(),
+      clients,
+      segmentCounts: {
+        total: 55,
+        counts: {
+          vip: 0,
+          recurrente: 0,
+          nuevo: 55,
+          en_riesgo: 0,
+          prospecto: 0,
+        },
+      },
+    };
+
+    render(
+      <ClientsModulePage
+        empresaId="emp-1"
+        bundle={largeBundle}
+        canAccessConfig
+        referenceNowIso="2026-12-28T12:00:00.000Z"
+      />,
+    );
+
+    // Table renders header + 50 rows initially
+    expect(screen.getAllByRole("row")).toHaveLength(51);
+    const loadMoreBtn = screen.getByRole("button", { name: "Ver más (5)" });
+    fireEvent.click(loadMoreBtn);
+
+    expect(screen.getAllByRole("row")).toHaveLength(56);
+    expect(screen.queryByRole("button", { name: /Ver más/i })).toBeNull();
+  });
+
+  it("renders tel: links, Google Maps external links and Registrado date in rows", () => {
+    const bundle = makeBundle();
+    bundle.clients[0]!.location = {
+      district: "Miraflores",
+      address: "Av. Larco 123",
+      reference: null,
+      city: "Lima",
+      lat: -12.1211,
+      lng: -77.0297,
+    };
+
+    render(
+      <ClientsModulePage
+        empresaId="emp-1"
+        bundle={bundle}
+        canAccessConfig
+        referenceNowIso="2026-12-28T12:00:00.000Z"
+      />,
+    );
+
+    const anaRow = screen.getAllByRole("row")[1]!;
+    const phoneLink = within(anaRow).getByRole("link", {
+      name: "+51 987654321",
+    });
+    expect(phoneLink).toHaveAttribute("href", "tel:+51987654321");
+
+    const mapsLink = within(anaRow).getByRole("link", {
+      name: "Abrir ubicación de Ana Pérez en Google Maps",
+    });
+    expect(mapsLink).toHaveAttribute("target", "_blank");
+    expect(mapsLink).toHaveAttribute("rel", "noopener noreferrer");
+    expect(mapsLink.getAttribute("href")).toContain(
+      "https://www.google.com/maps/search/?api=1&query=",
+    );
+
+    expect(within(anaRow).getByText(/Registrado\s+/i)).toBeInTheDocument();
+  });
 });

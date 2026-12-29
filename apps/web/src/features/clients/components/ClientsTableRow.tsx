@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { buildGoogleMapsUrl, buildTelHref } from "@vittkly/shared";
 import type { ClientDirectoryRow } from "../types/client-directory.types";
 import {
   formatPenCurrency,
@@ -28,6 +29,13 @@ export const ClientsTableRow = React.memo(function ClientsTableRow({
     client.metrics.lastServiceDate,
     referenceDate,
   );
+  const telHref = buildTelHref(client.phone);
+  const mapsUrl = buildGoogleMapsUrl({
+    direccion: client.location.address,
+    distrito: client.location.district,
+    latitud: client.location.lat,
+    longitud: client.location.lng,
+  });
 
   return (
     <tr
@@ -78,6 +86,10 @@ export const ClientsTableRow = React.memo(function ClientsTableRow({
                 </span>
               </>
             )}
+            <span aria-hidden="true">·</span>
+            <span className="whitespace-nowrap tabular-nums">
+              Registrado {formatShortDateEsPe(client.createdAt)}
+            </span>
           </div>
         </div>
       </td>
@@ -86,9 +98,18 @@ export const ClientsTableRow = React.memo(function ClientsTableRow({
       <td className="min-w-36 px-3 py-3 align-middle">
         {client.phone ? (
           <div className="flex flex-col gap-0.5">
-            <span className="text-ink font-mono text-xs font-medium tabular-nums">
-              {client.phone}
-            </span>
+            {telHref ? (
+              <a
+                href={telHref}
+                className="text-ink hover:text-primary-ink focus-visible:outline-focus self-start rounded-sm font-mono text-xs font-medium tabular-nums transition-colors hover:underline focus-visible:outline-2"
+              >
+                {client.phone}
+              </a>
+            ) : (
+              <span className="text-ink font-mono text-xs font-medium tabular-nums">
+                {client.phone}
+              </span>
+            )}
             {client.email && (
               <span className="text-ink-muted max-w-44 truncate text-xs">
                 {client.email}
@@ -107,19 +128,41 @@ export const ClientsTableRow = React.memo(function ClientsTableRow({
       {/* 4. UBICACIÓN */}
       <td className="max-w-72 min-w-48 px-3 py-3 align-middle">
         {client.location.district || client.location.address ? (
-          <div className="flex flex-col gap-0.5">
-            <span className="text-ink text-xs font-medium">
-              {client.location.district || "—"}
-            </span>
-            {client.location.address && (
-              <span
-                title={client.location.address}
-                className="text-ink-muted line-clamp-2 text-xs"
-              >
-                {client.location.address}
+          mapsUrl ? (
+            <a
+              href={mapsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`Abrir ubicación de ${client.fullName} en Google Maps`}
+              className="group focus-visible:outline-focus flex flex-col gap-0.5 rounded-sm focus-visible:outline-2"
+            >
+              <span className="text-ink group-hover:text-primary-ink text-xs font-medium transition-colors group-hover:underline">
+                {client.location.district || "—"}
               </span>
-            )}
-          </div>
+              {client.location.address && (
+                <span
+                  title={client.location.address}
+                  className="text-ink-muted group-hover:text-primary-ink line-clamp-2 text-xs transition-colors"
+                >
+                  {client.location.address}
+                </span>
+              )}
+            </a>
+          ) : (
+            <div className="flex flex-col gap-0.5">
+              <span className="text-ink text-xs font-medium">
+                {client.location.district || "—"}
+              </span>
+              {client.location.address && (
+                <span
+                  title={client.location.address}
+                  className="text-ink-muted line-clamp-2 text-xs"
+                >
+                  {client.location.address}
+                </span>
+              )}
+            </div>
+          )
         ) : (
           <span className="text-ink-muted text-xs">Sin ubicación</span>
         )}

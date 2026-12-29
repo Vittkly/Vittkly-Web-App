@@ -2,8 +2,11 @@
 
 import React, { useCallback, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Plus, SearchX, Users } from "lucide-react";
-import type { ClientDirectoryFilters } from "@vittkly/shared";
+import { Loader2, Plus, SearchX, Upload, Users } from "lucide-react";
+import {
+  CLIENTS_PAGE_SIZE,
+  type ClientDirectoryFilters,
+} from "@vittkly/shared";
 import { Button } from "@/components/ui/Button";
 import { FeedbackBanner } from "@/components/ui/FeedbackBanner";
 import { useClientsCrud } from "../hooks/useClientsCrud";
@@ -69,9 +72,36 @@ export function ClientsModulePage({
 
   const filtering = useClientsFiltering(bundle.clients, initialFilters);
 
+  const filterResetKey = JSON.stringify({
+    s: filtering.searchInput,
+    c: filtering.chipFilter,
+    a: filtering.advancedFilters,
+    q: filtering.quickView,
+    d: filtering.onlyDuplicates,
+    o: filtering.sortPresetValue,
+  });
+
+  const [pagination, setPagination] = useState<{
+    key: string;
+    count: number;
+  }>({ key: filterResetKey, count: CLIENTS_PAGE_SIZE });
+
+  const visibleCount =
+    pagination.key === filterResetKey ? pagination.count : CLIENTS_PAGE_SIZE;
+
+  const displayedClients = useMemo(
+    () => filtering.filteredClients.slice(0, visibleCount),
+    [filtering.filteredClients, visibleCount],
+  );
+
+  const remainingCount = Math.max(
+    0,
+    filtering.filteredClients.length - visibleCount,
+  );
+
   const visibleIds = useMemo(
-    () => filtering.filteredClients.map((c) => c.id),
-    [filtering.filteredClients],
+    () => displayedClients.map((c) => c.id),
+    [displayedClients],
   );
 
   const selection = useClientsSelection(visibleIds);
@@ -201,16 +231,26 @@ export function ClientsModulePage({
               </p>
             </div>
             {bundle.canEdit && (
-              <Button
-                type="button"
-                variant="primary"
-                size="sm"
-                className="min-h-11 rounded-xl px-4"
-                onClick={crud.openCreateModal}
-              >
-                <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Nuevo cliente</span>
-              </Button>
+              <div className="flex flex-wrap items-center justify-center gap-2.5">
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  className="min-h-11 rounded-xl px-4"
+                  onClick={crud.openCreateModal}
+                >
+                  <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Nuevo cliente</span>
+                </Button>
+                <button
+                  type="button"
+                  onClick={() => setImportModalOpen(true)}
+                  className="border-line bg-surface-sunken text-ink hover:bg-surface-raised hover:border-line-strong focus-visible:outline-focus inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border px-4 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
+                >
+                  <Upload className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Importar Excel</span>
+                </button>
+              </div>
             )}
           </div>
         ) : filtering.filteredClients.length === 0 ? (
@@ -237,7 +277,7 @@ export function ClientsModulePage({
         ) : (
           <>
             <ClientsTable
-              clients={filtering.filteredClients}
+              clients={displayedClients}
               sortState={filtering.sortState}
               onSortByColumn={filtering.handleSortByColumn}
               selectedIds={selection.visibleSelectedIds}
@@ -250,11 +290,30 @@ export function ClientsModulePage({
             />
 
             <ClientsMobileList
-              clients={filtering.filteredClients}
+              clients={displayedClients}
               selectedIds={selection.visibleSelectedIds}
               onToggleSelect={selection.toggleSelect}
               onOpenFicha={handleOpenFicha}
             />
+
+            {remainingCount > 0 && (
+              <div className="flex justify-center pt-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="min-h-11 rounded-xl px-5 tabular-nums sm:min-h-10"
+                  onClick={() =>
+                    setPagination({
+                      key: filterResetKey,
+                      count: visibleCount + CLIENTS_PAGE_SIZE,
+                    })
+                  }
+                >
+                  Ver más ({Math.min(CLIENTS_PAGE_SIZE, remainingCount)})
+                </Button>
+              </div>
+            )}
           </>
         )}
       </section>

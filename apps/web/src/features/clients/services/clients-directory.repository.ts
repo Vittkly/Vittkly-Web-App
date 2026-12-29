@@ -22,6 +22,50 @@ import { canUserEditClients } from "./clients.repository";
 
 const OPEN_QUOTE_STATES = new Set(["borrador", "enviada"]);
 const SOLD_QUOTE_STATES = new Set(["aprobada", "convertida"]);
+const CLIENTS_PAGE_BATCH_SIZE = 1000;
+const CLIENTS_MAX_PAGES = 5;
+
+interface PagedQueryLike<T> {
+  range?: (
+    from: number,
+    to: number,
+  ) => PromiseLike<{ data: T[] | null; error: unknown }>;
+  limit: (count: number) => PromiseLike<{ data: T[] | null; error: unknown }>;
+}
+
+/**
+ * Pagina consultas de PostgREST en lotes de 1000 filas (máx. 5 páginas = 5000)
+ * para evitar el recorte silencioso de `max_rows = 1000` en Supabase Cloud.
+ */
+async function fetchPagedRows<T>(
+  buildQuery: () => PagedQueryLike<T>,
+): Promise<{ data: T[]; error: unknown }> {
+  const probe = buildQuery();
+  if (typeof probe.range !== "function") {
+    const res = await probe.limit(CLIENTS_PAGE_BATCH_SIZE * CLIENTS_MAX_PAGES);
+    return { data: res.data ?? [], error: res.error ?? null };
+  }
+
+  const allRows: T[] = [];
+  for (let page = 0; page < CLIENTS_MAX_PAGES; page += 1) {
+    const from = page * CLIENTS_PAGE_BATCH_SIZE;
+    const to = from + CLIENTS_PAGE_BATCH_SIZE - 1;
+    const query = page === 0 ? probe : buildQuery();
+    if (typeof query.range !== "function") {
+      break;
+    }
+    const res = await query.range(from, to);
+    if (res.error) {
+      return { data: allRows, error: res.error };
+    }
+    const batch = res.data ?? [];
+    allRows.push(...batch);
+    if (batch.length < CLIENTS_PAGE_BATCH_SIZE) {
+      break;
+    }
+  }
+  return { data: allRows, error: null };
+}
 
 function resolveOptionLabel(
   code: string | null | undefined,
@@ -94,15 +138,16 @@ export async function listClientsDirectoryBundle(
     quotesRes,
     canEdit,
   ] = await Promise.all([
-    supabase
-      .from("clientes")
-      .select(
-        "id, tipo_persona, nombre_completo, nombres, apellidos, razon_social, nombre_comercial, documento_tipo, documento_numero, origen, telefono, correo, direccion, distrito, referencia, latitud, longitud, notas, segmento_calculado, segmento_manual, creado_en, actualizado_en",
-      )
-      .eq("empresa_id", empresaId)
-      .is("eliminado_en", null)
-      .order("creado_en", { ascending: false })
-      .limit(500),
+    fetchPagedRows(() =>
+      supabase
+        .from("clientes")
+        .select(
+          "id, tipo_persona, nombre_completo, nombres, apellidos, razon_social, nombre_comercial, documento_tipo, documento_numero, origen, telefono, correo, direccion, distrito, referencia, latitud, longitud, notas, segmento_calculado, segmento_manual, creado_en, actualizado_en",
+        )
+        .eq("empresa_id", empresaId)
+        .is("eliminado_en", null)
+        .order("creado_en", { ascending: false }),
+    ),
     supabase
       .from("clientes_configuracion")
       .select("*")

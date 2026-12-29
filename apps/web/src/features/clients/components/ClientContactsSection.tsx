@@ -2,10 +2,11 @@
 
 import React, { useId, useRef } from "react";
 import Link from "next/link";
-import { AlertCircle, ChevronDown, Plus } from "lucide-react";
+import { AlertCircle, ChevronDown, Phone, Plus } from "lucide-react";
 import {
   CLIENT_COMMUNICATION_USES,
   CLIENT_PHONE_PREFIXES,
+  buildTelHref,
   composePhoneNumber,
   normalizePhoneDigits,
   type ClientCommunicationUse,
@@ -213,6 +214,9 @@ export function ClientContactsSection({
             const errorKey = `telefonos.${idx}.numeroLocal`;
             const errorMsg = fieldErrors[errorKey];
             const warning = getWarningForPhone(phone);
+            const telHref = buildTelHref(
+              composePhoneNumber(phone.prefijo, phone.numeroLocal),
+            );
             const tipoOptions = getActiveCatalogOptionsWithCurrent(
               config.tipos_telefono,
               phone.tipo,
@@ -382,17 +386,31 @@ export function ClientContactsSection({
                       <span>Principal</span>
                     </label>
 
-                    <Button
-                      type="button"
-                      variant="danger"
-                      size="sm"
-                      className="min-h-11"
-                      disabled={disabled || onlyEmptyPhone}
-                      aria-label={`Quitar teléfono ${rowNum}`}
-                      onClick={() => handleRemovePhone(phone.clientKey)}
-                    >
-                      Quitar
-                    </Button>
+                    <div className="flex items-center gap-2">
+                      {telHref && (
+                        <a
+                          href={telHref}
+                          aria-label="Llamar a este número"
+                          className="border-line bg-surface text-primary-ink hover:border-primary/60 hover:bg-primary-soft/50 focus-visible:outline-focus inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border transition-colors focus-visible:outline-2"
+                        >
+                          <Phone
+                            className="h-4 w-4 shrink-0"
+                            aria-hidden="true"
+                          />
+                        </a>
+                      )}
+                      <Button
+                        type="button"
+                        variant="danger"
+                        size="sm"
+                        className="min-h-11"
+                        disabled={disabled || onlyEmptyPhone}
+                        aria-label={`Quitar teléfono ${rowNum}`}
+                        onClick={() => handleRemovePhone(phone.clientKey)}
+                      >
+                        Quitar
+                      </Button>
+                    </div>
                   </div>
                 </div>
 
