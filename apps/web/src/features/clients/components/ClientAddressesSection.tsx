@@ -12,9 +12,13 @@ import {
 } from "lucide-react";
 import {
   buildGoogleMapsUrl,
+  formatCoverageRingMobilitySummary,
+  normalizeCoverageZoneKey,
   parseGoogleMapsLocation,
+  resolveCoverageRingForDistrict,
   type ClientAddressInput,
   type ClientConfigCatalog,
+  type ClientCoverageRing,
 } from "@vittkly/shared";
 import { Button } from "@/components/ui/Button";
 import { UbigeoSelectGroup } from "@/components/ui/UbigeoSelectGroup";
@@ -58,6 +62,12 @@ export function ClientAddressesSection({
   const [mapsInputs, setMapsInputs] = useState<Record<string, string>>({});
   const [mapsErrors, setMapsErrors] = useState<Record<string, string>>({});
   const [geoLoadingKey, setGeoLoadingKey] = useState<string | null>(null);
+  const [selectedSubzones, setSelectedSubzones] = useState<
+    Record<string, string>
+  >({});
+  const [manualOverrideKeys, setManualOverrideKeys] = useState<
+    Record<string, boolean>
+  >({});
 
   const handleUpdate = (
     clientKey: string,
@@ -83,6 +93,18 @@ export function ClientAddressesSection({
   };
 
   const handleRemove = (clientKey: string) => {
+    setSelectedSubzones((prev) => {
+      if (!(clientKey in prev)) return prev;
+      const copy = { ...prev };
+      delete copy[clientKey];
+      return copy;
+    });
+    setManualOverrideKeys((prev) => {
+      if (!(clientKey in prev)) return prev;
+      const copy = { ...prev };
+      delete copy[clientKey];
+      return copy;
+    });
     const target = direcciones.find((d) => d.clientKey === clientKey);
     const remaining = direcciones.filter((d) => d.clientKey !== clientKey);
     if (remaining.length === 0) {
@@ -203,6 +225,89 @@ export function ClientAddressesSection({
     );
   };
 
+  const handleUbigeoChange = (
+    addr: ClientAddressInput,
+    nextUbigeo: {
+      departamento: string;
+      provincia: string;
+      distrito: string;
+    },
+  ) => {
+    const patch: Partial<ClientAddressInput> = {
+      departamento: nextUbigeo.departamento,
+      provincia: nextUbigeo.provincia,
+      distrito: nextUbigeo.distrito,
+    };
+
+    if (nextUbigeo.distrito !== addr.distrito) {
+      const trimmedDist = nextUbigeo.distrito.trim();
+      if (!trimmedDist) {
+        if (!manualOverrideKeys[addr.clientKey]) {
+          patch.anillo_cobertura = "";
+        }
+        setSelectedSubzones((prev) => {
+          if (!(addr.clientKey in prev)) return prev;
+          const copy = { ...prev };
+          delete copy[addr.clientKey];
+          return copy;
+        });
+      } else {
+        const resolved = resolveCoverageRingForDistrict(
+          trimmedDist,
+          config.anillos_cobertura,
+        );
+        patch.anillo_cobertura = resolved.matchedRing?.nombre ?? "";
+        setSelectedSubzones((prev) => {
+          const copy = { ...prev };
+          if (resolved.matchedZone) {
+            copy[addr.clientKey] = resolved.matchedZone;
+          } else {
+            delete copy[addr.clientKey];
+          }
+          return copy;
+        });
+        setManualOverrideKeys((prev) => {
+          if (!(addr.clientKey in prev)) return prev;
+          const copy = { ...prev };
+          delete copy[addr.clientKey];
+          return copy;
+        });
+      }
+    }
+
+    handleUpdate(addr.clientKey, patch);
+  };
+
+  const handleManualRingChange = (clientKey: string, nextRing: string) => {
+    setManualOverrideKeys((prev) => ({ ...prev, [clientKey]: true }));
+    handleUpdate(clientKey, { anillo_cobertura: nextRing });
+  };
+
+  const handleRestoreAutoRing = (clientKey: string, ringName: string) => {
+    setManualOverrideKeys((prev) => {
+      if (!(clientKey in prev)) return prev;
+      const copy = { ...prev };
+      delete copy[clientKey];
+      return copy;
+    });
+    handleUpdate(clientKey, { anillo_cobertura: ringName });
+  };
+
+  const handleSelectSubzone = (
+    clientKey: string,
+    zoneName: string,
+    ringName: string,
+  ) => {
+    setSelectedSubzones((prev) => ({ ...prev, [clientKey]: zoneName }));
+    setManualOverrideKeys((prev) => {
+      if (!(clientKey in prev)) return prev;
+      const copy = { ...prev };
+      delete copy[clientKey];
+      return copy;
+    });
+    handleUpdate(clientKey, { anillo_cobertura: ringName });
+  };
+
   const onlyEmptyAddress =
     direcciones.length === 1 &&
     !direcciones[0].direccion.trim() &&
@@ -242,6 +347,54 @@ export function ClientAddressesSection({
             config.anillos_cobertura,
             addr.anillo_cobertura,
           );
+
+          const trimmedDistrito = addr.distrito.trim();
+          const ringResolution = trimmedDistrito
+            ? resolveCoverageRingForDistrict(
+                trimmedDistrito,
+                config.anillos_cobertura,
+              )
+            : { matchedRing: null, matchedZone: null, candidateSubzones: [] };
+
+          const chosenSubzoneName = selectedSubzones[addr.clientKey];
+          const activeSubzone =
+            (chosenSubzoneName
+              ? ringResolution.candidateSubzones.find(
+                  (item) => item.zone === chosenSubzoneName,
+                )
+              : undefined) ??
+            (!manualOverrideKeys[addr.clientKey] && addr.anillo_cobertura.trim()
+              ? ringResolution.candidateSubzones.find(
+                  (item) =>
+                    normalizeCoverageZoneKey(item.ring.nombre) ===
+                    normalizeCoverageZoneKey(addr.anillo_cobertura),
+                )
+              : undefined);
+
+          const autoRing: ClientCoverageRing | null =
+            activeSubzone?.ring ?? ringResolution.matchedRing;
+          const hasAutoMatch =
+            Boolean(trimmedDistrito) &&
+            autoRing !== null &&
+            !manualOverrideKeys[addr.clientKey] &&
+            Boolean(addr.anillo_cobertura.trim()) &&
+            normalizeCoverageZoneKey(addr.anillo_cobertura) ===
+              normalizeCoverageZoneKey(autoRing.nombre);
+
+          const isManualRing =
+            !hasAutoMatch &&
+            ((Boolean(trimmedDistrito) &&
+              (Boolean(autoRing) || Boolean(addr.anillo_cobertura.trim()))) ||
+              (!trimmedDistrito && Boolean(addr.anillo_cobertura.trim())));
+
+          const isUncoveredDistrict =
+            Boolean(trimmedDistrito) &&
+            !autoRing &&
+            !addr.anillo_cobertura.trim();
+
+          const anilloHelperId = `${anilloId}-helper`;
+          const hasAnilloHelper =
+            hasAutoMatch || isManualRing || isUncoveredDistrict;
 
           const parsedLat = addr.latitud.trim()
             ? Number(addr.latitud.replace(",", "."))
@@ -390,17 +543,11 @@ export function ClientAddressesSection({
                 labelClassName={CLIENT_LABEL_CLASS}
                 selectClassName={CLIENT_CONTROL_CLASS}
                 errorClassName={CLIENT_ERROR_TEXT_CLASS}
-                onChange={(nextUbigeo) =>
-                  handleUpdate(addr.clientKey, {
-                    departamento: nextUbigeo.departamento,
-                    provincia: nextUbigeo.provincia,
-                    distrito: nextUbigeo.distrito,
-                  })
-                }
+                onChange={(nextUbigeo) => handleUbigeoChange(addr, nextUbigeo)}
               />
 
               {/* Anillo de cobertura y Referencia */}
-              <div className="grid grid-cols-1 gap-4 min-[900px]:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 min-[900px]:grid-cols-2 min-[900px]:items-start">
                 <div className="min-w-0">
                   <label htmlFor={anilloId} className={CLIENT_LABEL_CLASS}>
                     Anillo de cobertura
@@ -412,14 +559,15 @@ export function ClientAddressesSection({
                         id={anilloId}
                         value={addr.anillo_cobertura}
                         disabled={disabled}
+                        aria-describedby={
+                          hasAnilloHelper ? anilloHelperId : undefined
+                        }
                         onChange={(e) =>
-                          handleUpdate(addr.clientKey, {
-                            anillo_cobertura: e.target.value,
-                          })
+                          handleManualRingChange(addr.clientKey, e.target.value)
                         }
                         className={CLIENT_SELECT_CLASS}
                       >
-                        <option value="">— Sin dato —</option>
+                        <option value="">— Sin anillo —</option>
                         {anilloOptions.map((opt) => (
                           <option key={opt.codigo} value={opt.nombre}>
                             {opt.nombre}
@@ -438,13 +586,113 @@ export function ClientAddressesSection({
                       placeholder="Ej. Anillo 1"
                       value={addr.anillo_cobertura}
                       disabled={disabled}
+                      aria-describedby={
+                        hasAnilloHelper ? anilloHelperId : undefined
+                      }
                       onChange={(e) =>
-                        handleUpdate(addr.clientKey, {
-                          anillo_cobertura: e.target.value,
-                        })
+                        handleManualRingChange(addr.clientKey, e.target.value)
                       }
                       className={CLIENT_CONTROL_CLASS}
                     />
+                  )}
+
+                  {hasAutoMatch && autoRing && (
+                    <p
+                      id={anilloHelperId}
+                      className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs"
+                    >
+                      <span className="border-primary/25 bg-primary-soft text-primary-ink rounded-pill inline-flex items-center border px-2.5 py-0.5 text-[11px] font-bold">
+                        Automático según distrito ·{" "}
+                        {formatCoverageRingMobilitySummary(autoRing)}
+                      </span>
+                    </p>
+                  )}
+
+                  {isManualRing && (
+                    <div
+                      id={anilloHelperId}
+                      className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs"
+                    >
+                      <span className="border-warning/35 bg-warning-soft text-warning-ink rounded-pill inline-flex items-center border px-2.5 py-0.5 text-[11px] font-bold">
+                        Asignado manualmente
+                      </span>
+                      {autoRing && (
+                        <button
+                          type="button"
+                          disabled={disabled}
+                          onClick={() =>
+                            handleRestoreAutoRing(
+                              addr.clientKey,
+                              autoRing.nombre,
+                            )
+                          }
+                          className={`${CLIENT_LINK_CLASS} cursor-pointer py-0.5 text-left text-xs disabled:cursor-not-allowed disabled:opacity-50`}
+                        >
+                          Usar automático ({autoRing.nombre})
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {isUncoveredDistrict && (
+                    <p
+                      id={anilloHelperId}
+                      className="text-ink-muted mt-1.5 text-xs"
+                    >
+                      Distrito fuera de las zonas configuradas
+                    </p>
+                  )}
+
+                  {ringResolution.candidateSubzones.length >= 2 && (
+                    <div
+                      role="group"
+                      aria-label={`¿Qué zona de ${trimmedDistrito}?`}
+                      className="border-line bg-surface-sunken mt-2 flex flex-col gap-1.5 rounded-lg border p-2.5"
+                    >
+                      <span className="text-ink-muted text-[11px] font-bold">
+                        ¿Qué zona de {trimmedDistrito}?
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {ringResolution.candidateSubzones.map((sub) => {
+                          const isSelectedSubzone =
+                            !manualOverrideKeys[addr.clientKey] &&
+                            activeSubzone?.zone === sub.zone &&
+                            normalizeCoverageZoneKey(addr.anillo_cobertura) ===
+                              normalizeCoverageZoneKey(sub.ring.nombre);
+                          return (
+                            <button
+                              key={sub.zone}
+                              type="button"
+                              disabled={disabled}
+                              aria-pressed={isSelectedSubzone}
+                              onClick={() =>
+                                handleSelectSubzone(
+                                  addr.clientKey,
+                                  sub.zone,
+                                  sub.ring.nombre,
+                                )
+                              }
+                              className={`focus-visible:outline-focus inline-flex min-w-0 cursor-pointer flex-wrap items-center gap-1 rounded-lg border px-2.5 py-1.5 text-left text-xs leading-snug transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${
+                                isSelectedSubzone
+                                  ? "border-primary bg-primary-soft text-primary-ink font-bold"
+                                  : "border-line bg-surface-raised text-ink hover:border-vitta font-medium"
+                              }`}
+                            >
+                              <span className="break-words">{sub.zone}</span>
+                              <span
+                                className={`text-[11px] font-semibold ${
+                                  isSelectedSubzone
+                                    ? "text-primary-ink"
+                                    : "text-ink-muted"
+                                }`}
+                              >
+                                · {sub.ring.nombre}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
                   )}
                 </div>
 

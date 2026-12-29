@@ -1,3 +1,10 @@
+import {
+  cloneCoverageRings,
+  DEFAULT_ANILLOS_COBERTURA,
+  normalizeCoverageRings,
+  type ClientCoverageRing,
+} from '../settings/coverage-rings.schema';
+
 export const CLIENT_PERSON_TYPES = ['persona', 'empresa'] as const;
 export type ClientPersonType = (typeof CLIENT_PERSON_TYPES)[number];
 
@@ -72,7 +79,7 @@ export interface ClientConfigCatalog {
   tipos_direccion: ClientCatalogOption[];
   origenes_cliente: ClientCatalogOption[];
   tipos_documento: ClientDocumentTypeDef[];
-  anillos_cobertura: ClientCatalogOption[];
+  anillos_cobertura: ClientCoverageRing[];
   campos_personalizados: ClientCustomFieldDef[];
 }
 
@@ -177,7 +184,7 @@ export const DEFAULT_CLIENT_CONFIG: ClientConfigCatalog = {
       activo: true,
     },
   ],
-  anillos_cobertura: [],
+  anillos_cobertura: cloneCoverageRings(DEFAULT_ANILLOS_COBERTURA),
   campos_personalizados: [],
 };
 
@@ -566,7 +573,7 @@ export function normalizeClientConfigFromJson(
       DEFAULT_CLIENT_CONFIG.origenes_cliente,
     ),
     tipos_documento: parseDocumentTypes(raw.tipos_documento),
-    anillos_cobertura: parseCatalogOptions(raw.anillos_cobertura, []),
+    anillos_cobertura: normalizeCoverageRings(raw.anillos_cobertura, DEFAULT_ANILLOS_COBERTURA),
     campos_personalizados: parseCustomFields(raw.campos_personalizados),
   };
 }

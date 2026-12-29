@@ -265,7 +265,17 @@ describe("client-filter, sort & csv utils", () => {
         },
       ],
       anillos_cobertura: [
-        { codigo: "anillo_1", nombre: "Anillo 1", orden: 1, activo: true },
+        {
+          codigo: "anillo_1",
+          nombre: "Anillo 1",
+          descripcion: "Sin recargo",
+          movilidad_tipo: "sin_recargo",
+          monto_sugerido: 0,
+          sin_cobro_desde: 0,
+          distritos: ["Miraflores"],
+          orden: 1,
+          activo: true,
+        },
       ],
       origenes_cliente: [
         { codigo: "web", nombre: "Sitio Web", orden: 1, activo: true },

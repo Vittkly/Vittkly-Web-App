@@ -1,4 +1,10 @@
 import { z } from 'zod';
+import {
+  ClientCoverageRingListSchema,
+  cloneCoverageRings,
+  DEFAULT_ANILLOS_COBERTURA,
+  normalizeCoverageRings,
+} from './coverage-rings.schema';
 
 // ---------------------------------------------------------------------------
 // 1. Option lists (teléfonos, correos, direcciones, orígenes de cliente)
@@ -926,6 +932,7 @@ export const CLIENT_SETTINGS_SECTIONS = [
   'tipos_telefono',
   'tipos_correo',
   'tipos_direccion',
+  'anillos_cobertura',
   'origenes_cliente',
   'tipos_documento',
   'campos_personalizados',
@@ -951,6 +958,7 @@ export const CLIENT_SETTINGS_SECTION_SCHEMAS = {
   tipos_telefono: ClientOptionListSchema,
   tipos_correo: ClientOptionListSchema,
   tipos_direccion: ClientOptionListSchema,
+  anillos_cobertura: ClientCoverageRingListSchema,
   origenes_cliente: ClientOptionListSchema,
   tipos_documento: ClientDocumentTypeListSchema,
   campos_personalizados: ClientCustomFieldListSchema,
@@ -961,6 +969,7 @@ export const ClientSettingsSchema = z.object({
   tipos_telefono: ClientOptionListSchema,
   tipos_correo: ClientOptionListSchema,
   tipos_direccion: ClientOptionListSchema,
+  anillos_cobertura: ClientCoverageRingListSchema,
   origenes_cliente: ClientOptionListSchema,
   tipos_documento: ClientDocumentTypeListSchema,
   campos_personalizados: ClientCustomFieldListSchema,
@@ -974,6 +983,7 @@ export const UpdateClientSettingsSectionSchema = z.discriminatedUnion('section',
   z.object({ section: z.literal('tipos_telefono'), data: ClientOptionListSchema }),
   z.object({ section: z.literal('tipos_correo'), data: ClientOptionListSchema }),
   z.object({ section: z.literal('tipos_direccion'), data: ClientOptionListSchema }),
+  z.object({ section: z.literal('anillos_cobertura'), data: ClientCoverageRingListSchema }),
   z.object({ section: z.literal('origenes_cliente'), data: ClientOptionListSchema }),
   z.object({ section: z.literal('tipos_documento'), data: ClientDocumentTypeListSchema }),
   z.object({ section: z.literal('campos_personalizados'), data: ClientCustomFieldListSchema }),
@@ -989,6 +999,7 @@ export const ClientSettingsInUseMapSchema = z.object({
   tipos_telefono: ClientSettingsUsageCountsSchema.default({}),
   tipos_correo: ClientSettingsUsageCountsSchema.default({}),
   tipos_direccion: ClientSettingsUsageCountsSchema.default({}),
+  anillos_cobertura: ClientSettingsUsageCountsSchema.default({}),
   origenes_cliente: ClientSettingsUsageCountsSchema.default({}),
   tipos_documento: ClientSettingsUsageCountsSchema.default({}),
   campos_personalizados: ClientSettingsUsageCountsSchema.default({}),
@@ -1000,6 +1011,7 @@ export const EMPTY_CLIENT_SETTINGS_IN_USE: ClientSettingsInUseMap = {
   tipos_telefono: {},
   tipos_correo: {},
   tipos_direccion: {},
+  anillos_cobertura: {},
   origenes_cliente: {},
   tipos_documento: {},
   campos_personalizados: {},
@@ -1009,6 +1021,7 @@ export const DEFAULT_CLIENT_SETTINGS: ClientSettingsData = {
   tipos_telefono: DEFAULT_TIPOS_TELEFONO.map((item) => ({ ...item })),
   tipos_correo: DEFAULT_TIPOS_CORREO.map((item) => ({ ...item })),
   tipos_direccion: DEFAULT_TIPOS_DIRECCION.map((item) => ({ ...item })),
+  anillos_cobertura: cloneCoverageRings(DEFAULT_ANILLOS_COBERTURA),
   origenes_cliente: DEFAULT_ORIGENES_CLIENTE.map((item) => ({ ...item })),
   tipos_documento: DEFAULT_TIPOS_DOCUMENTO.map((item) => ({ ...item })),
   campos_personalizados: [],
@@ -1031,6 +1044,8 @@ export function getDefaultClientSettingsSection<S extends ClientSettingsSection>
       return DEFAULT_TIPOS_CORREO.map((item) => ({ ...item })) as ClientSettingsData[S];
     case 'tipos_direccion':
       return DEFAULT_TIPOS_DIRECCION.map((item) => ({ ...item })) as ClientSettingsData[S];
+    case 'anillos_cobertura':
+      return cloneCoverageRings(DEFAULT_ANILLOS_COBERTURA) as ClientSettingsData[S];
     case 'origenes_cliente':
       return DEFAULT_ORIGENES_CLIENTE.map((item) => ({ ...item })) as ClientSettingsData[S];
     case 'tipos_documento':
@@ -1322,6 +1337,7 @@ export function normalizeClientSettings(raw: unknown): ClientSettingsData {
     tipos_telefono: normalizeOptionListRaw(row.tipos_telefono, DEFAULT_TIPOS_TELEFONO),
     tipos_correo: normalizeOptionListRaw(row.tipos_correo, DEFAULT_TIPOS_CORREO),
     tipos_direccion: normalizeOptionListRaw(row.tipos_direccion, DEFAULT_TIPOS_DIRECCION),
+    anillos_cobertura: normalizeCoverageRings(row.anillos_cobertura, DEFAULT_ANILLOS_COBERTURA),
     origenes_cliente: normalizeOptionListRaw(row.origenes_cliente, DEFAULT_ORIGENES_CLIENTE),
     tipos_documento: normalizeDocumentTypesRaw(row.tipos_documento),
     campos_personalizados: normalizeCustomFieldsRaw(row.campos_personalizados),

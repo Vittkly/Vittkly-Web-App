@@ -1,9 +1,14 @@
 import "server-only";
 
 import {
+  DEFAULT_ANILLOS_COBERTURA,
   normalizeClientDocument,
+  normalizeCoverageRings,
   normalizePhoneDigits,
+  resolveCoverageRingForDistrict,
   validateClientImportRow,
+  type ClientConfigCatalog,
+  type ClientCoverageRing,
   type ClientImportConfirmResult,
   type ClientImportDuplicateStrategy,
   type ClientImportPreviewResult,
@@ -20,16 +25,41 @@ interface ExistingClientMatch {
   displayName: string;
 }
 
-/**
- * Vista previa de importación de clientes (VIT-109 AC #2).
- * Estricto modo solo lectura: NUNCA escribe en base de datos.
- */
-export async function previewClientImportInDb(
+type SupabaseServerClient = Awaited<ReturnType<typeof createServerClient>>;
+
+function resolveCompanyCoverageRings(
+  config: ClientConfigCatalog,
+): readonly ClientCoverageRing[] {
+  if (
+    Array.isArray(config.anillos_cobertura) &&
+    config.anillos_cobertura.length > 0
+  ) {
+    return normalizeCoverageRings(
+      config.anillos_cobertura,
+      DEFAULT_ANILLOS_COBERTURA,
+    );
+  }
+  return DEFAULT_ANILLOS_COBERTURA;
+}
+
+function resolveImportedAddressRing(
+  distrito: string | null | undefined,
+  rings: readonly ClientCoverageRing[],
+): string | null {
+  const clean = (distrito ?? "").trim();
+  if (!clean) return null;
+  const resolved = resolveCoverageRingForDistrict(clean, rings);
+  return resolved.matchedRing?.nombre ?? null;
+}
+
+async function runClientImportPreview(
+  supabase: SupabaseServerClient,
   empresaId: string,
   rows: ClientImportRawRow[],
-): Promise<ClientImportPreviewResult> {
-  const supabase = await createServerClient();
-
+): Promise<{
+  preview: ClientImportPreviewResult;
+  config: ClientConfigCatalog;
+}> {
   const [config, existingClientsRes, existingPhonesRes] = await Promise.all([
     getClientsConfig(empresaId),
     supabase
@@ -211,20 +241,36 @@ export async function previewClientImportInDb(
   }
 
   return {
-    summary: {
-      total: rows.length,
-      toCreate,
-      duplicates,
-      withErrors,
+    preview: {
+      summary: {
+        total: rows.length,
+        toCreate,
+        duplicates,
+        withErrors,
+      },
+      rows: previewRows,
     },
-    rows: previewRows,
+    config,
   };
 }
 
 /**
+ * Vista previa de importación de clientes (VIT-109 AC #2).
+ * Estricto modo solo lectura: NUNCA escribe en base de datos.
+ */
+export async function previewClientImportInDb(
+  empresaId: string,
+  rows: ClientImportRawRow[],
+): Promise<ClientImportPreviewResult> {
+  const supabase = await createServerClient();
+  const { preview } = await runClientImportPreview(supabase, empresaId, rows);
+  return preview;
+}
+
+/**
  * Ejecuta la importación confirmada por el usuario (VIT-109 AC #3 y #4):
- * crea nuevos clientes (+ teléfonos, correos, direcciones), salta o actualiza duplicados,
- * y recalcula segmentos automáticos.
+ * crea nuevos clientes (+ teléfonos, correos, direcciones con auto-asignación de anillo),
+ * salta o actualiza duplicados, y recalcula segmentos automáticos.
  */
 export async function confirmClientImportInDb(
   empresaId: string,
@@ -233,7 +279,12 @@ export async function confirmClientImportInDb(
   duplicateStrategy: ClientImportDuplicateStrategy,
 ): Promise<ClientImportConfirmResult> {
   const supabase = await createServerClient();
-  const preview = await previewClientImportInDb(empresaId, rows);
+  const { preview, config } = await runClientImportPreview(
+    supabase,
+    empresaId,
+    rows,
+  );
+  const coverageRings = resolveCompanyCoverageRings(config);
 
   const actionableCount = preview.rows.filter(
     (item) =>
@@ -340,6 +391,64 @@ export async function confirmClientImportInDb(
           ],
         });
         continue;
+      }
+
+      if (norm.direccion || norm.distrito || norm.referencia) {
+        const { data: existingAddr } = await supabase
+          .from("cliente_direcciones")
+          .select("id")
+          .eq("empresa_id", empresaId)
+          .eq("cliente_id", item.existingClientId)
+          .is("eliminado_en", null)
+          .order("es_principal", { ascending: false })
+          .order("creado_en", { ascending: true })
+          .limit(1)
+          .maybeSingle();
+
+        if (existingAddr?.id) {
+          const addrUpdate: Database["public"]["Tables"]["cliente_direcciones"]["Update"] =
+            {
+              actualizado_por: userId,
+            };
+          if (norm.direccion) addrUpdate.direccion = norm.direccion;
+          if (norm.distrito) {
+            addrUpdate.distrito = norm.distrito;
+            addrUpdate.anillo_cobertura =
+              norm.anillo_cobertura ||
+              resolveImportedAddressRing(norm.distrito, coverageRings);
+          } else if (norm.anillo_cobertura) {
+            addrUpdate.anillo_cobertura = norm.anillo_cobertura;
+          }
+          if (norm.referencia) addrUpdate.referencia = norm.referencia;
+
+          await supabase
+            .from("cliente_direcciones")
+            .update(addrUpdate)
+            .eq("empresa_id", empresaId)
+            .eq("id", existingAddr.id)
+            .is("eliminado_en", null);
+        } else if (norm.direccion || norm.distrito) {
+          await supabase.from("cliente_direcciones").insert({
+            empresa_id: empresaId,
+            cliente_id: item.existingClientId,
+            tipo: norm.direccion_tipo || "casa",
+            direccion: norm.direccion || norm.distrito,
+            departamento: norm.departamento || null,
+            provincia: norm.provincia || null,
+            distrito: norm.distrito || null,
+            anillo_cobertura:
+              norm.anillo_cobertura ||
+              (norm.distrito
+                ? resolveImportedAddressRing(norm.distrito, coverageRings)
+                : null),
+            referencia: norm.referencia || null,
+            latitud: norm.latitud,
+            longitud: norm.longitud,
+            es_principal: true,
+            creado_por: userId,
+            actualizado_por: userId,
+          });
+        }
       }
 
       updatedCount += 1;
@@ -462,8 +571,12 @@ export async function confirmClientImportInDb(
           departamento: norm.departamento || null,
           provincia: norm.provincia || null,
           distrito: norm.distrito || null,
+          anillo_cobertura:
+            norm.anillo_cobertura ||
+            (norm.distrito
+              ? resolveImportedAddressRing(norm.distrito, coverageRings)
+              : null),
           referencia: norm.referencia || null,
-          anillo_cobertura: norm.anillo_cobertura || null,
           latitud: norm.latitud,
           longitud: norm.longitud,
           es_principal: true,

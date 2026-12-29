@@ -421,6 +421,7 @@ describe('client-settings.schema (VIT-105)', () => {
         tipos_telefono: {},
         tipos_correo: {},
         tipos_direccion: {},
+        anillos_cobertura: {},
         origenes_cliente: {},
         tipos_documento: {},
         campos_personalizados: {},

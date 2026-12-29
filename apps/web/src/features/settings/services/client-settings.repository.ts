@@ -5,6 +5,9 @@ import {
   EMPTY_CLIENT_SETTINGS_IN_USE,
   mergeOptionsPreservingInUse,
   normalizeClientSettings,
+  normalizeCoverageZoneKey,
+  resolveCoverageRingForDistrict,
+  type ClientCoverageRing,
   type ClientCustomField,
   type ClientDocumentType,
   type ClientOptionItem,
@@ -48,12 +51,61 @@ function createEmptyInUseMap(): ClientSettingsInUseMap {
     tipos_telefono: { ...EMPTY_CLIENT_SETTINGS_IN_USE.tipos_telefono },
     tipos_correo: { ...EMPTY_CLIENT_SETTINGS_IN_USE.tipos_correo },
     tipos_direccion: { ...EMPTY_CLIENT_SETTINGS_IN_USE.tipos_direccion },
+    anillos_cobertura: { ...EMPTY_CLIENT_SETTINGS_IN_USE.anillos_cobertura },
     origenes_cliente: { ...EMPTY_CLIENT_SETTINGS_IN_USE.origenes_cliente },
     tipos_documento: { ...EMPTY_CLIENT_SETTINGS_IN_USE.tipos_documento },
     campos_personalizados: {
       ...EMPTY_CLIENT_SETTINGS_IN_USE.campos_personalizados,
     },
   };
+}
+
+function addClientToDistrictUsage(
+  districtClientsMap: Map<string, Set<string>>,
+  zoneKey: string,
+  clienteId: string,
+): void {
+  const cleanZone = zoneKey.trim();
+  if (!cleanZone || !clienteId) return;
+  let clientsSet = districtClientsMap.get(cleanZone);
+  if (!clientsSet) {
+    clientsSet = new Set<string>();
+    districtClientsMap.set(cleanZone, clientsSet);
+  }
+  clientsSet.add(clienteId);
+}
+
+function resolveZoneUsageKey(
+  rawDistrito: string | null | undefined,
+  rawAnilloCobertura: string | null | undefined,
+  rings: readonly ClientCoverageRing[],
+): string | null {
+  const trimmed = (rawDistrito ?? "").trim();
+  if (!trimmed) return null;
+
+  const resolved = resolveCoverageRingForDistrict(trimmed, rings);
+
+  if (
+    resolved.candidateSubzones.length > 1 &&
+    rawAnilloCobertura &&
+    rawAnilloCobertura.trim().length > 0
+  ) {
+    const normAnillo = normalizeCoverageZoneKey(rawAnilloCobertura);
+    const byRing = resolved.candidateSubzones.find(
+      (sub) =>
+        normalizeCoverageZoneKey(sub.ring.nombre) === normAnillo ||
+        normalizeCoverageZoneKey(sub.ring.codigo) === normAnillo,
+    );
+    if (byRing) {
+      return byRing.zone;
+    }
+  }
+
+  if (resolved.matchedZone) {
+    return resolved.matchedZone;
+  }
+
+  return trimmed;
 }
 
 function incrementUsage(counts: Record<string, number>, code: string): void {
@@ -126,6 +178,7 @@ async function ensureConfigRow(
     tipos_telefono: toJsonValue(DEFAULT_CLIENT_SETTINGS.tipos_telefono),
     tipos_correo: toJsonValue(DEFAULT_CLIENT_SETTINGS.tipos_correo),
     tipos_direccion: toJsonValue(DEFAULT_CLIENT_SETTINGS.tipos_direccion),
+    anillos_cobertura: toJsonValue(DEFAULT_CLIENT_SETTINGS.anillos_cobertura),
     origenes_cliente: toJsonValue(DEFAULT_CLIENT_SETTINGS.origenes_cliente),
     tipos_documento: toJsonValue(DEFAULT_CLIENT_SETTINGS.tipos_documento),
     campos_personalizados: toJsonValue(
@@ -160,7 +213,7 @@ async function computeClientSettingsInUse(
     await Promise.all([
       supabase
         .from("clientes")
-        .select("id, origen, documento_tipo, campos_personalizados")
+        .select("id, origen, documento_tipo, distrito, campos_personalizados")
         .eq("empresa_id", empresaId)
         .is("eliminado_en", null),
       supabase
@@ -175,13 +228,43 @@ async function computeClientSettingsInUse(
         .is("eliminado_en", null),
       supabase
         .from("cliente_direcciones")
-        .select("cliente_id, tipo")
+        .select("cliente_id, tipo, distrito, anillo_cobertura")
         .eq("empresa_id", empresaId)
         .is("eliminado_en", null),
     ]);
 
   const activeClientes = clientesRes.error ? [] : (clientesRes.data ?? []);
   const activeClientIds = new Set(activeClientes.map((c) => c.id));
+  const districtClientsMap = new Map<string, Set<string>>();
+  const coveredClientDistricts = new Map<string, Set<string>>();
+
+  const direcciones = direccionesRes.error ? [] : (direccionesRes.data ?? []);
+  for (const row of direcciones) {
+    if (!activeClientIds.has(row.cliente_id)) continue;
+    const code = resolveCanonicalCode(row.tipo, settings.tipos_direccion);
+    if (code) {
+      incrementUsage(inUse.tipos_direccion, code);
+    }
+
+    const normRawDistrito = normalizeCoverageZoneKey(row.distrito ?? "");
+    if (normRawDistrito) {
+      let coveredSet = coveredClientDistricts.get(row.cliente_id);
+      if (!coveredSet) {
+        coveredSet = new Set<string>();
+        coveredClientDistricts.set(row.cliente_id, coveredSet);
+      }
+      coveredSet.add(normRawDistrito);
+
+      const zoneKey = resolveZoneUsageKey(
+        row.distrito,
+        row.anillo_cobertura,
+        settings.anillos_cobertura,
+      );
+      if (zoneKey) {
+        addClientToDistrictUsage(districtClientsMap, zoneKey, row.cliente_id);
+      }
+    }
+  }
 
   for (const client of activeClientes) {
     const origenCode = resolveCanonicalCode(
@@ -198,6 +281,21 @@ async function computeClientSettingsInUse(
     );
     if (docCode) {
       incrementUsage(inUse.tipos_documento, docCode);
+    }
+
+    const normClientDistrito = normalizeCoverageZoneKey(client.distrito ?? "");
+    if (
+      normClientDistrito &&
+      !coveredClientDistricts.get(client.id)?.has(normClientDistrito)
+    ) {
+      const zoneKey = resolveZoneUsageKey(
+        client.distrito,
+        null,
+        settings.anillos_cobertura,
+      );
+      if (zoneKey) {
+        addClientToDistrictUsage(districtClientsMap, zoneKey, client.id);
+      }
     }
 
     if (
@@ -238,12 +336,9 @@ async function computeClientSettingsInUse(
     }
   }
 
-  const direcciones = direccionesRes.error ? [] : (direccionesRes.data ?? []);
-  for (const row of direcciones) {
-    if (!activeClientIds.has(row.cliente_id)) continue;
-    const code = resolveCanonicalCode(row.tipo, settings.tipos_direccion);
-    if (code) {
-      incrementUsage(inUse.tipos_direccion, code);
+  for (const [zoneKey, clientIds] of districtClientsMap.entries()) {
+    if (clientIds.size > 0) {
+      inUse.anillos_cobertura[zoneKey] = clientIds.size;
     }
   }
 
@@ -331,6 +426,11 @@ export async function updateClientSettingsSection<
     );
     valueToPersist = merged.items as ClientSettingsData[S];
     preservedInUseCodes = merged.preservedInUseCodes;
+  } else if (sectionKey === "anillos_cobertura") {
+    // Los anillos y zonas eliminados NO se archivan: los clientes existentes conservan
+    // el texto de su distrito y quedan sin anillo hasta que la zona vuelva a agregarse.
+    valueToPersist = payload;
+    preservedInUseCodes = [];
   }
 
   let savedRow: ClientConfigRow | null = null;
@@ -367,6 +467,7 @@ export async function updateClientSettingsSection<
       tipos_telefono: toJsonValue(nextSettings.tipos_telefono),
       tipos_correo: toJsonValue(nextSettings.tipos_correo),
       tipos_direccion: toJsonValue(nextSettings.tipos_direccion),
+      anillos_cobertura: toJsonValue(nextSettings.anillos_cobertura),
       origenes_cliente: toJsonValue(nextSettings.origenes_cliente),
       tipos_documento: toJsonValue(nextSettings.tipos_documento),
       campos_personalizados: toJsonValue(nextSettings.campos_personalizados),

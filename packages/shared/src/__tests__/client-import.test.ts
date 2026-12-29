@@ -149,8 +149,8 @@ describe('client-import (VIT-109 / 28 cols + custom fields)', () => {
     expect(rawDefaultText).toContain('<cols>');
     expect(rawDefaultText).toContain('<autoFilter');
     expect(rawDefaultText).toContain('state="frozen"');
-    // 10 default dropdowns: Tipo, Tipo doc, Tipo tel, Código país, Tipo tel 2, Código país 2, Tipo correo, Tipo dir, Origen, Segmento
-    expect(rawDefaultText).toContain('<dataValidations count="10">');
+    // 11 default dropdowns: Tipo, Tipo doc, Tipo tel, Código país, Tipo tel 2, Código país 2, Tipo correo, Tipo dir, Anillo de cobertura, Origen, Segmento
+    expect(rawDefaultText).toContain('<dataValidations count="11">');
     expect(rawDefaultText).toContain('showDropDown="0"');
     expect(rawDefaultText).toContain('Catalogos!');
     expect(rawDefaultText).toContain('xl/worksheets/sheet2.xml');
@@ -208,8 +208,28 @@ describe('client-import (VIT-109 / 28 cols + custom fields)', () => {
     const richConfig: ClientConfigCatalog = {
       ...DEFAULT_CLIENT_CONFIG,
       anillos_cobertura: [
-        { codigo: 'anillo_1', nombre: 'Anillo 1 - Centro', orden: 1, activo: true },
-        { codigo: 'anillo_2', nombre: 'Anillo 2 - Sur', orden: 2, activo: true },
+        {
+          codigo: 'anillo_1',
+          nombre: 'Anillo 1 - Centro',
+          descripcion: 'Sin recargo',
+          movilidad_tipo: 'sin_recargo',
+          monto_sugerido: 0,
+          sin_cobro_desde: 0,
+          distritos: ['Miraflores'],
+          orden: 1,
+          activo: true,
+        },
+        {
+          codigo: 'anillo_2',
+          nombre: 'Anillo 2 - Sur',
+          descripcion: 'Sin recargo',
+          movilidad_tipo: 'sin_recargo',
+          monto_sugerido: 0,
+          sin_cobro_desde: 0,
+          distritos: ['Chorrillos'],
+          orden: 2,
+          activo: true,
+        },
       ],
       campos_personalizados: [
         {
@@ -319,8 +339,28 @@ describe('client-import (VIT-109 / 28 cols + custom fields)', () => {
     const richConfig: ClientConfigCatalog = {
       ...DEFAULT_CLIENT_CONFIG,
       anillos_cobertura: [
-        { codigo: 'anillo_1', nombre: 'Anillo 1 - Centro', orden: 1, activo: true },
-        { codigo: 'anillo_2', nombre: 'Anillo 2 - Sur', orden: 2, activo: false },
+        {
+          codigo: 'anillo_1',
+          nombre: 'Anillo 1 - Centro',
+          descripcion: 'Sin recargo',
+          movilidad_tipo: 'sin_recargo',
+          monto_sugerido: 0,
+          sin_cobro_desde: 0,
+          distritos: ['Miraflores'],
+          orden: 1,
+          activo: true,
+        },
+        {
+          codigo: 'anillo_2',
+          nombre: 'Anillo 2 - Sur',
+          descripcion: 'Sin recargo',
+          movilidad_tipo: 'sin_recargo',
+          monto_sugerido: 0,
+          sin_cobro_desde: 0,
+          distritos: ['Chorrillos'],
+          orden: 2,
+          activo: false,
+        },
       ],
       campos_personalizados: [
         {

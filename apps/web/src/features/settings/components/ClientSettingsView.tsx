@@ -6,6 +6,7 @@ import { CheckCircle2, ChevronRight, Users, X } from "lucide-react";
 import {
   CLIENT_SEGMENT_KEYS,
   DEFAULT_SEGMENT_NAMES,
+  type ClientCoverageRing,
   type ClientCustomField,
   type ClientDocumentType,
   type ClientOptionItem,
@@ -19,6 +20,7 @@ import type { ClientSettingsBundle } from "../services/client-settings.repositor
 import { OptionListModal } from "./client-settings/OptionListModal";
 import { DocumentTypesModal } from "./client-settings/DocumentTypesModal";
 import { CustomFieldsModal } from "./client-settings/CustomFieldsModal";
+import { CoverageRingsModal } from "./client-settings/CoverageRingsModal";
 import {
   SegmentsModal,
   type SegmentsModalTab,
@@ -32,6 +34,7 @@ export interface ClientSettingsViewProps {
 type ActiveModalState =
   | { kind: "none" }
   | { kind: "option-list"; section: ClientSettingsOptionSection }
+  | { kind: "coverage-rings" }
   | { kind: "document-types" }
   | { kind: "custom-fields" }
   | { kind: "segments"; tab: SegmentsModalTab };
@@ -161,6 +164,16 @@ export function ClientSettingsView({ initialBundle }: ClientSettingsViewProps) {
     .slice()
     .sort((a, b) => a.orden - b.orden);
 
+  const activeCoverageRings = (bundle.settings.anillos_cobertura ?? [])
+    .filter((r) => r.activo)
+    .slice()
+    .sort((a, b) => a.orden - b.orden);
+
+  const totalCoverageZones = activeCoverageRings.reduce(
+    (sum, ring) => sum + ring.distritos.length,
+    0,
+  );
+
   const closeModal = () => {
     if (isSaving) return;
     setModalError(null);
@@ -248,6 +261,13 @@ export function ClientSettingsView({ initialBundle }: ClientSettingsViewProps) {
     );
   };
 
+  const handleSaveCoverageRings = async (nextRings: ClientCoverageRing[]) => {
+    await persistSection(
+      { section: "anillos_cobertura", data: nextRings },
+      false,
+    );
+  };
+
   const activeOptionModalMeta =
     activeModal.kind === "option-list"
       ? (OPTION_SECTIONS_META.find((m) => m.section === activeModal.section) ??
@@ -316,32 +336,66 @@ export function ClientSettingsView({ initialBundle }: ClientSettingsViewProps) {
             const archivedCount = allItems.length - activeItems.length;
 
             return (
-              <ParameterRow
-                key={meta.section}
-                title={meta.title}
-                subtitle={meta.subtitle}
-                valuePrimary={
-                  <span className="tabular-nums">
-                    {activeItems.length} opción(es)
-                    {archivedCount > 0 ? (
-                      <span className="text-ink-muted ml-2 text-xs font-normal">
-                        ({archivedCount} archivada(s))
-                      </span>
-                    ) : null}
-                  </span>
-                }
-                valueSecondary={summarizeLabels(
-                  activeItems.map((i) => i.nombre),
+              <React.Fragment key={meta.section}>
+                <ParameterRow
+                  title={meta.title}
+                  subtitle={meta.subtitle}
+                  valuePrimary={
+                    <span className="tabular-nums">
+                      {activeItems.length} opción(es)
+                      {archivedCount > 0 ? (
+                        <span className="text-ink-muted ml-2 text-xs font-normal">
+                          ({archivedCount} archivada(s))
+                        </span>
+                      ) : null}
+                    </span>
+                  }
+                  valueSecondary={summarizeLabels(
+                    activeItems.map((i) => i.nombre),
+                  )}
+                  actionLabel={`Editar ${meta.title}`}
+                  onEdit={() => {
+                    setModalError(null);
+                    setActiveModal({
+                      kind: "option-list",
+                      section: meta.section,
+                    });
+                  }}
+                />
+
+                {meta.section === "tipos_direccion" && (
+                  <ParameterRow
+                    title="Zonas y anillos de cobertura"
+                    subtitle="Qué distritos van en cada anillo: se usa al registrar clientes, en la movilidad de la cotización, la citación y los reportes por zona"
+                    valuePrimary={
+                      totalCoverageZones === 0 ? (
+                        "Sin zonas configuradas"
+                      ) : (
+                        <span className="tabular-nums">
+                          {totalCoverageZones} zonas en{" "}
+                          {activeCoverageRings.length} anillos
+                        </span>
+                      )
+                    }
+                    valueSecondary={
+                      activeCoverageRings.length > 0
+                        ? summarizeLabels(
+                            activeCoverageRings.map(
+                              (ring) =>
+                                `${ring.nombre}: ${ring.distritos.length}`,
+                            ),
+                            8,
+                          )
+                        : undefined
+                    }
+                    actionLabel="Editar Zonas y anillos de cobertura"
+                    onEdit={() => {
+                      setModalError(null);
+                      setActiveModal({ kind: "coverage-rings" });
+                    }}
+                  />
                 )}
-                actionLabel={`Editar ${meta.title}`}
-                onEdit={() => {
-                  setModalError(null);
-                  setActiveModal({
-                    kind: "option-list",
-                    section: meta.section,
-                  });
-                }}
-              />
+              </React.Fragment>
             );
           })}
 
@@ -515,6 +569,18 @@ export function ClientSettingsView({ initialBundle }: ClientSettingsViewProps) {
           onSave={(nextItems) =>
             handleSaveOptionList(activeOptionModalMeta.section, nextItems)
           }
+        />
+      )}
+
+      {activeModal.kind === "coverage-rings" && (
+        <CoverageRingsModal
+          isOpen={true}
+          rings={bundle.settings.anillos_cobertura}
+          usageCounts={bundle.inUse.anillos_cobertura ?? {}}
+          isSaving={isSaving}
+          serverError={modalError}
+          onClose={closeModal}
+          onSave={handleSaveCoverageRings}
         />
       )}
 
